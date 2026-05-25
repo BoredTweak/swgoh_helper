@@ -127,6 +127,17 @@ from .journey_guide import (
     UnitRuleV2,
 )
 
+# Mod audit
+from .mods import (
+    ModAuditEligibility,
+    ModAuditFocus,
+    ModAuditGoalMode,
+    ModAuditProfile,
+    ModAuditFinding,
+    ModAuditUnitResult,
+    ModAuditReport,
+)
+
 __all__ = [
     # Enums
     "CombatType",
@@ -231,4 +242,12 @@ __all__ = [
     "UnitExprV2",
     "UnitFilterV2",
     "UnitRuleV2",
+    # Mod audit
+    "ModAuditProfile",
+    "ModAuditFinding",
+    "ModAuditGoalMode",
+    "ModAuditFocus",
+    "ModAuditEligibility",
+    "ModAuditUnitResult",
+    "ModAuditReport",
 ]

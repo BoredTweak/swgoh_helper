@@ -173,6 +173,109 @@ Notes:
 - Journey Guide requirements are loaded from `data/journey_guide_requirements.json`.
 - Update that file any time requirements change in-game.
 
+### Mod Audit
+
+Audit equipped mods on your highest-priority squads and rank the biggest gaps:
+
+```powershell
+uv run mod-audit <ally_code>
+```
+
+Options:
+```powershell
+uv run mod-audit 123-456-789 --top 8
+uv run mod-audit 123-456-789 --mode gac_offense --focus squads
+uv run mod-audit 123-456-789 --mode proving_grounds --focus fleets
+uv run mod-audit 123-456-789 --mode raid_order66 --focus both
+uv run mod-audit 123-456-789 --mode raid_order66 --focus both --eligibility best_effort
+uv run mod-audit 123-456-789 --mode raid --focus both --eligibility off
+```
+
+Recommended command recipes:
+```powershell
+# Daily balanced check
+uv run mod-audit 123-456-789 --mode pve --focus both --top 10
+
+# GAC lock-in pass
+uv run mod-audit 123-456-789 --mode gac_offense --focus squads --top 12
+uv run mod-audit 123-456-789 --mode gac_defense --focus squads --top 12
+
+# Fleet cleanup pass
+uv run mod-audit 123-456-789 --mode gac_offense --focus fleets --top 10
+
+# Proving Grounds prep (squad-only event logic)
+uv run mod-audit 123-456-789 --mode proving_grounds --focus squads --eligibility best_effort --top 10
+
+# Order 66 raid prep
+uv run mod-audit 123-456-789 --mode order66 --focus squads --eligibility best_effort --top 10
+
+# Generic raid exploration when event rules are unclear
+uv run mod-audit 123-456-789 --mode raid --focus both --eligibility best_effort --top 10
+```
+
+Focus values:
+- `squads`
+- `fleets`
+- `both` (default)
+
+Eligibility values:
+- `best_effort` (default)
+- `off`
+
+Eligibility behavior:
+- `best_effort`: applies known or estimated event restrictions and reports confidence
+- `off`: disables eligibility filtering and only uses mod-gap scoring
+- If eligibility confidence is `unknown`, the report explicitly states best estimates are being used without hard exclusions
+
+Goal modes:
+- `pve` (default)
+- `gac_offense`
+- `gac_defense`
+- `raid`
+- `raid_order66` (alias: `order66`)
+- `proving_grounds`
+
+The audit is organized around prioritized squads and fleet pilot cores already covered by this repo's progression advice:
+- Phoenix / Captain Rex
+- Bounty Hunters
+- Empire
+- First Order
+- Imperial Troopers
+
+When `--eligibility best_effort` is enabled, the report includes:
+- an eligibility confidence (`known`, `estimated`, or `unknown`)
+- a note when the mode cannot be fully verified and best estimates are used
+- count of excluded units filtered as ineligible
+
+It reports:
+- missing equipped mods
+- missing recommended set combinations
+- mismatched primaries on key slots
+- speed shortfalls for units that need to move first
+
+If the player API/cache returns sparse mod data, the report flags the result as a partial audit.
+
+### Target Farm Focus
+
+Build account-aware campaign spending advice for one character or ship target:
+
+```powershell
+uv run farm-focus <ally_code> --target "TARGET_NAME"
+```
+
+Options:
+```powershell
+uv run farm-focus 123-456-789 --target "Grand Moff Tarkin" --top 8
+uv run farm-focus 123-456-789 --target "Executor" --top 10
+```
+
+What it does:
+- resolves a target by name (character or ship)
+- ranks campaign nodes for shard/blueprint progress
+- boosts nodes that overlap with other unmaxed farms in your account
+- highlights Signal Data support when target relic progression still matters
+- includes a mod-farming note from mod-audit profile data and calls out when mod battle routing is estimated
+
 ## Discord Bot
 
 The project includes an optional Discord bot that exposes all commands as slash commands.

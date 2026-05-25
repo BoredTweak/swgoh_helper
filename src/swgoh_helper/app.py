@@ -26,6 +26,8 @@ from .rote_bottleneck_analyzer import BottleneckAnalyzer
 from .rote_presenter import RotePresenter
 from .rote_bonus_readiness import BonusReadinessAnalyzer
 from .journey_guide_advisor import JourneyGuideAdvisor
+from .mod_recommender import ModRecommender
+from .farm_focus_advisor import FarmFocusAdvisor
 from .exceptions import AppExecutionError
 
 dotenv.load_dotenv()
@@ -504,6 +506,76 @@ class JourneyGuidePathApp:
 GalacticLegendPathApp = JourneyGuidePathApp
 
 
+class ModAuditApp:
+    """Application for auditing equipped mods on key squads."""
+
+    def __init__(self, api_key: str, progress: Optional[ProgressNotifier] = None):
+        self.progress = progress or ProgressNotifier()
+        self.service = SwgohDataService(api_key, progress=self.progress)
+        self.recommender = ModRecommender()
+
+    def analyze_player(
+        self,
+        ally_code: str,
+        top_n: int = 10,
+        goal_mode: str = "pve",
+        focus: str = "both",
+        eligibility: str = "best_effort",
+    ) -> str:
+        """Audit a player's equipped mods and rank the biggest gaps."""
+        try:
+            self.progress.update(f"Fetching player data for ally code: {ally_code}...")
+            player_data = self.service.get_player(ally_code)
+            self.progress.update(
+                f"Auditing equipped mods (mode={goal_mode}, focus={focus}, eligibility={eligibility})..."
+            )
+            report = self.recommender.analyze(
+                player_data,
+                goal_mode=goal_mode,
+                focus=focus,
+                eligibility=eligibility,
+            )
+            return self.recommender.format_report(report, top_n=top_n)
+        except requests.exceptions.RequestException as e:
+            raise AppExecutionError(f"Error fetching data: {e}") from e
+        except Exception as e:
+            raise AppExecutionError(f"Error: {e}") from e
+
+
+class FarmFocusApp:
+    """Application for target-focused campaign farming recommendations."""
+
+    def __init__(self, api_key: str, progress: Optional[ProgressNotifier] = None):
+        self.progress = progress or ProgressNotifier()
+        self.service = SwgohDataService(api_key, progress=self.progress)
+        self.advisor = FarmFocusAdvisor()
+
+    def recommend_for_target(
+        self,
+        ally_code: str,
+        target_query: str,
+        top_n: int = 8,
+    ) -> str:
+        try:
+            self.progress.update("Loading unit metadata...")
+            units_data = self.service.get_all_units()
+            self.progress.update(f"Fetching player data for ally code: {ally_code}...")
+            player_data = self.service.get_player(ally_code)
+            self.progress.update(f"Building farm advice for target: {target_query}...")
+            return self.advisor.recommend_for_target(
+                player=player_data,
+                units_data=units_data,
+                target_query=target_query,
+                top_n=top_n,
+            )
+        except ValueError as e:
+            raise AppExecutionError(f"Error: {e}") from e
+        except requests.exceptions.RequestException as e:
+            raise AppExecutionError(f"Error fetching data: {e}") from e
+        except Exception as e:
+            raise AppExecutionError(f"Error: {e}") from e
+
+
 def print_usage():
     """Print usage information."""
     print("Usage: python app.py <command> [arguments]")
@@ -567,6 +639,11 @@ def print_usage():
     )
     print("                            --owned-only: Deprioritize unowned units")
     print()
+    print("  farm_focus|farm-focus <ally_code> --target TARGET_NAME [--top N]")
+    print("                            Recommend campaign energy nodes for one target")
+    print("                            --target: Character or ship name to focus")
+    print("                            --top: Number of node suggestions to show (default: 8)")
+    print()
     print("Examples:")
     print("  python app.py kyrotech 123-456-789")
     print("  python app.py rote_platoon 123-456-789")
@@ -581,6 +658,8 @@ def print_usage():
     print("  python app.py rote_farm 123-456-789 --max-phase 4")
     print("  python app.py journey-guide 123-456-789 --top 5")
     print('  python app.py journey-guide 123-456-789 --target "Jedi Master Kenobi"')
+    print("  python app.py mod-audit 123-456-789 --top 8 --mode proving_grounds --focus both")
+    print('  python app.py farm-focus 123-456-789 --target "Grand Moff Tarkin" --top 8')
 
 
 def run_kyrotech():
@@ -917,6 +996,142 @@ def run_journey_guide():
         sys.exit(1)
 
 
+def run_mod_audit():
+    """Entry point for mod-audit CLI command."""
+    if len(sys.argv) < 2:
+        print("Usage: mod-audit <ally_code> [--top N] [--mode MODE] [--focus FOCUS] [--eligibility MODE]")
+        print("Modes: pve, gac_offense, gac_defense, raid, raid_order66, proving_grounds")
+        print("Focus: squads, fleets, both")
+        print("Eligibility: best_effort, off")
+        print("Examples:")
+        print("  mod-audit 123-456-789 --mode pve --focus both --top 10")
+        print("  mod-audit 123-456-789 --mode gac_offense --focus squads --top 12")
+        print("  mod-audit 123-456-789 --mode proving_grounds --focus squads --eligibility best_effort")
+        print("  mod-audit 123-456-789 --mode order66 --focus squads --eligibility best_effort")
+        sys.exit(1)
+
+    if not SWGOH_API_KEY:
+        print("Error: SWGOH_API_KEY not found in environment variables")
+        print("Please create a .env file with your API key")
+        sys.exit(1)
+
+    ally_code = sys.argv[1]
+    top_n = 10
+    goal_mode = "pve"
+    focus = "both"
+    eligibility = "best_effort"
+    allowed_modes = {
+        "pve",
+        "gac_offense",
+        "gac_defense",
+        "raid",
+        "raid_order66",
+        "proving_grounds",
+    }
+    allowed_focus = {"squads", "fleets", "both"}
+    allowed_eligibility = {"best_effort", "off"}
+    i = 2
+
+    while i < len(sys.argv):
+        arg = sys.argv[i]
+        if arg == "--top" and i + 1 < len(sys.argv):
+            top_n = int(sys.argv[i + 1])
+            i += 2
+            continue
+        if arg == "--mode" and i + 1 < len(sys.argv):
+            goal_mode = sys.argv[i + 1].lower()
+            if goal_mode == "order66":
+                goal_mode = "raid_order66"
+            i += 2
+            continue
+        if arg == "--focus" and i + 1 < len(sys.argv):
+            focus = sys.argv[i + 1].lower()
+            i += 2
+            continue
+        if arg == "--eligibility" and i + 1 < len(sys.argv):
+            eligibility = sys.argv[i + 1].lower()
+            i += 2
+            continue
+        i += 1
+
+    if goal_mode not in allowed_modes:
+        print(
+            "Error: invalid --mode. Expected one of: pve, gac_offense, gac_defense, raid, raid_order66, proving_grounds"
+        )
+        sys.exit(1)
+
+    if focus not in allowed_focus:
+        print("Error: invalid --focus. Expected one of: squads, fleets, both")
+        sys.exit(1)
+
+    if eligibility not in allowed_eligibility:
+        print("Error: invalid --eligibility. Expected one of: best_effort, off")
+        sys.exit(1)
+
+    app = ModAuditApp(SWGOH_API_KEY)
+    try:
+        output = app.analyze_player(
+            ally_code=ally_code,
+            top_n=top_n,
+            goal_mode=goal_mode,
+            focus=focus,
+            eligibility=eligibility,
+        )
+        print(output)
+    except AppExecutionError as e:
+        print(str(e))
+        traceback.print_exc()
+        sys.exit(1)
+
+
+def run_farm_focus():
+    """Entry point for farm-focus CLI command."""
+    if len(sys.argv) < 2:
+        print("Usage: farm-focus <ally_code> --target TARGET_NAME [--top N]")
+        print('Example: farm-focus 123-456-789 --target "Grand Moff Tarkin" --top 8')
+        sys.exit(1)
+
+    if not SWGOH_API_KEY:
+        print("Error: SWGOH_API_KEY not found in environment variables")
+        print("Please create a .env file with your API key")
+        sys.exit(1)
+
+    ally_code = sys.argv[1]
+    target_query = None
+    top_n = 8
+    i = 2
+
+    while i < len(sys.argv):
+        arg = sys.argv[i]
+        if arg == "--target" and i + 1 < len(sys.argv):
+            target_query = sys.argv[i + 1]
+            i += 2
+            continue
+        if arg == "--top" and i + 1 < len(sys.argv):
+            top_n = int(sys.argv[i + 1])
+            i += 2
+            continue
+        i += 1
+
+    if not target_query:
+        print("Error: --target is required for farm-focus")
+        print("Usage: farm-focus <ally_code> --target TARGET_NAME [--top N]")
+        sys.exit(1)
+
+    app = FarmFocusApp(SWGOH_API_KEY)
+    try:
+        output = app.recommend_for_target(
+            ally_code=ally_code,
+            target_query=target_query,
+            top_n=top_n,
+        )
+        print(output)
+    except AppExecutionError as e:
+        print(str(e))
+        traceback.print_exc()
+        sys.exit(1)
+
+
 def main():
     """Main entry point for the application."""
     if len(sys.argv) < 2:
@@ -937,6 +1152,10 @@ def main():
         "journey-guide": run_journey_guide,
         "gl_path": run_journey_guide,
         "gl-path": run_journey_guide,
+        "mod_audit": run_mod_audit,
+        "mod-audit": run_mod_audit,
+        "farm_focus": run_farm_focus,
+        "farm-focus": run_farm_focus,
     }
 
     handler = handlers.get(command)
