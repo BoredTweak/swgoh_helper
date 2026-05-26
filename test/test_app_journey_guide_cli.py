@@ -17,12 +17,14 @@ class _DummyJourneyGuidePathApp:
         target_gl: str | None = None,
         top_n: int = 3,
         include_unowned: bool = True,
+        target_kind: str | None = None,
     ) -> str:
         _DummyJourneyGuidePathApp.last_call = {
             "ally_code": ally_code,
             "target_gl": target_gl,
             "top_n": top_n,
             "include_unowned": include_unowned,
+            "target_kind": target_kind,
         }
         return "ok"
 
@@ -54,6 +56,7 @@ def test_run_journey_guide_supports_option_ally_code(monkeypatch):
         "target_gl": None,
         "top_n": 5,
         "include_unowned": False,
+        "target_kind": None,
     }
 
 
@@ -82,4 +85,5 @@ def test_run_journey_guide_supports_positional_ally_code(monkeypatch):
         "target_gl": "Jedi Master Kenobi",
         "top_n": 3,
         "include_unowned": True,
+        "target_kind": None,
     }
