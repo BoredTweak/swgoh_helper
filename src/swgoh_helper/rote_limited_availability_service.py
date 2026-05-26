@@ -5,6 +5,7 @@ from typing import Dict, List, Tuple
 
 from .constants import LIMITED_AVAILABILITY_BASE_THRESHOLD
 from .models.rote import CoverageMatrix, SimpleRoteRequirements
+from .services.unit_service import UnitService
 
 LimitedTarget = Tuple[str, str, int, Dict[str, int], int, List[str], int, int]
 
@@ -21,6 +22,7 @@ class LimitedAvailabilityService:
         self.matrix = coverage_matrix
         self.requirements = requirements
         self.base_owner_threshold = base_owner_threshold
+        self.unit_service = UnitService(coverage_matrix)
 
     @staticmethod
     def effective_threshold(total_slots: int, base_threshold: int) -> int:
@@ -78,9 +80,9 @@ class LimitedAvailabilityService:
         ]
 
     def _resolve_unit_name(self, unit_id: str, slots: Dict[str, int]) -> str:
-        coverage = self.matrix.get_coverage(unit_id)
-        if coverage is not None:
-            return coverage.unit_name
+        name = self.unit_service.display_name(unit_id)
+        if name != unit_id:
+            return name
         for requirement in self.requirements.requirements:
             if requirement.unit_id == unit_id and requirement.territory in slots:
                 return requirement.unit_name

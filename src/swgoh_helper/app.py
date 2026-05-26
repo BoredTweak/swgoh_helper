@@ -3,7 +3,7 @@ import os
 import sys
 import traceback
 import requests
-from typing import Optional
+from typing import Callable, Optional
 
 from .data_access import SwgohDataService
 from .progress import ProgressNotifier
@@ -15,7 +15,7 @@ from .kyrotech_analyzer import (
 from .results_presenter import ResultsPresenter
 from .rote_coverage import (
     build_coverage_matrix,
-    filter_requirements_by_phase,
+    filter_requirements_by_tier,
     filter_requirements_by_planet_identifiers,
     load_requirements,
     CoverageAnalyzer,
@@ -26,6 +26,13 @@ from .rote_bottleneck_analyzer import BottleneckAnalyzer
 from .rote_presenter import RotePresenter
 from .rote_bonus_readiness import BonusReadinessAnalyzer
 from .journey_guide_advisor import JourneyGuideAdvisor
+from .services.unit_service import UnitService
+from .rote_platoon_optimizer import (
+    RotePlatoonOptimizer,
+    format_operations_report,
+    load_platoon_roster_data,
+)
+from .rote_roundup_analyzer import RoundupAnalyzer
 from .exceptions import AppExecutionError
 
 dotenv.load_dotenv()
@@ -36,10 +43,47 @@ SWGOH_API_KEY = os.getenv("SWGOH_API_KEY")
 class KyrotechAnalysisApp:
     """Main application orchestrator for kyrotech analysis."""
 
-    def __init__(self, api_key: str, progress: Optional[ProgressNotifier] = None):
+    def __init__(
+        self,
+        api_key: str,
+        progress: Optional[ProgressNotifier] = None,
+        unit_service: Optional[UnitService] = None,
+        kyrotech_analyzer_factory: Optional[
+            Callable[[object], KyrotechAnalyzer]
+        ] = None,
+        roster_analyzer_factory: Optional[
+            Callable[[KyrotechAnalyzer], RosterAnalyzer]
+        ] = None,
+        presenter: Optional[ResultsPresenter] = None,
+        data_service: Optional[SwgohDataService] = None,
+    ):
         self.progress = progress or ProgressNotifier()
-        self.service = SwgohDataService(api_key, progress=self.progress)
-        self.presenter = ResultsPresenter()
+        self.service = data_service or SwgohDataService(api_key, progress=self.progress)
+        self.presenter = presenter or ResultsPresenter()
+        self.unit_service = unit_service or UnitService()
+        self._kyrotech_analyzer_factory = kyrotech_analyzer_factory or KyrotechAnalyzer
+        self._roster_analyzer_factory = roster_analyzer_factory or RosterAnalyzer
+
+    def _get_unit_service(self) -> UnitService:
+        service = getattr(self, "unit_service", None)
+        if service is None:
+            service = UnitService()
+            self.unit_service = service
+        return service
+
+    def _build_roster_analyzer(self, gear_data: object) -> RosterAnalyzer:
+        kyrotech_factory = getattr(
+            self,
+            "_kyrotech_analyzer_factory",
+            KyrotechAnalyzer,
+        )
+        roster_factory = getattr(
+            self,
+            "_roster_analyzer_factory",
+            RosterAnalyzer,
+        )
+        kyrotech_analyzer = kyrotech_factory(gear_data)
+        return roster_factory(kyrotech_analyzer)
 
     def analyze_player(
         self,
@@ -61,10 +105,9 @@ class KyrotechAnalysisApp:
             units_data, gear_data, player_data = self._fetch_game_data(ally_code)
 
             self.progress.update("Preparing kyrotech analyzers...")
-            kyrotech_analyzer = KyrotechAnalyzer(gear_data)
-            roster_analyzer = RosterAnalyzer(kyrotech_analyzer)
+            roster_analyzer = self._build_roster_analyzer(gear_data)
 
-            units_by_id = roster_analyzer.build_units_lookup(units_data.data)
+            units_by_id = self._get_unit_service().build_units_lookup(units_data.data)
             self.progress.update("Analyzing all characters for totals...")
             all_results = roster_analyzer.analyze_all_characters(
                 player_data.units, units_by_id, exclude_era_units=True
@@ -125,10 +168,9 @@ class KyrotechAnalysisApp:
             units_data, gear_data, player_data = self._fetch_game_data(ally_code)
 
             self.progress.update("Preparing faction kyrotech analyzer...")
-            kyrotech_analyzer = KyrotechAnalyzer(gear_data)
-            roster_analyzer = RosterAnalyzer(kyrotech_analyzer)
+            roster_analyzer = self._build_roster_analyzer(gear_data)
 
-            units_by_id = roster_analyzer.build_units_lookup(units_data.data)
+            units_by_id = self._get_unit_service().build_units_lookup(units_data.data)
             self.progress.update(
                 f"Analyzing {faction} characters (include_unowned={include_unowned})..."
             )
@@ -248,9 +290,51 @@ class KyrotechAnalysisApp:
 class RotePlatoonApp:
     """Application for analyzing Rise of the Empire Territory Battle platoon requirements."""
 
-    def __init__(self, api_key: str, progress: Optional[ProgressNotifier] = None):
+    def __init__(
+        self,
+        api_key: str,
+        progress: Optional[ProgressNotifier] = None,
+        data_service: Optional[SwgohDataService] = None,
+        coverage_matrix_builder: Optional[Callable[..., object]] = None,
+        requirements_loader: Optional[Callable[[], object]] = None,
+        platoon_roster_loader: Optional[Callable[[], object]] = None,
+        coverage_analyzer_factory: Optional[Callable[..., CoverageAnalyzer]] = None,
+        gap_analyzer_factory: Optional[Callable[..., GapAnalyzer]] = None,
+        bottleneck_analyzer_factory: Optional[Callable[..., BottleneckAnalyzer]] = None,
+        bonus_readiness_analyzer_factory: Optional[
+            Callable[[], BonusReadinessAnalyzer]
+        ] = None,
+        roundup_analyzer_factory: Optional[Callable[..., RoundupAnalyzer]] = None,
+        presenter_factory: Optional[Callable[[], RotePresenter]] = None,
+    ):
         self.progress = progress or ProgressNotifier()
-        self.service = SwgohDataService(api_key, progress=self.progress)
+        self.service = data_service or SwgohDataService(api_key, progress=self.progress)
+        self._coverage_matrix_builder = coverage_matrix_builder or build_coverage_matrix
+        self._requirements_loader = requirements_loader or load_requirements
+        self._platoon_roster_loader = platoon_roster_loader or load_platoon_roster_data
+        self._coverage_analyzer_factory = coverage_analyzer_factory or CoverageAnalyzer
+        self._gap_analyzer_factory = gap_analyzer_factory or GapAnalyzer
+        self._bottleneck_analyzer_factory = (
+            bottleneck_analyzer_factory or BottleneckAnalyzer
+        )
+        self._bonus_readiness_analyzer_factory = (
+            bonus_readiness_analyzer_factory or BonusReadinessAnalyzer
+        )
+        self._roundup_analyzer_factory = roundup_analyzer_factory or RoundupAnalyzer
+        self._presenter_factory = presenter_factory or RotePresenter
+
+    def _build_presenter(self) -> RotePresenter:
+        return getattr(self, "_presenter_factory", RotePresenter)()
+
+    def _load_requirements(self):
+        return getattr(self, "_requirements_loader", load_requirements)()
+
+    def _load_platoon_roster_data(self):
+        return getattr(self, "_platoon_roster_loader", load_platoon_roster_data)()
+
+    def _build_coverage_matrix(self, **kwargs):
+        builder = getattr(self, "_coverage_matrix_builder", build_coverage_matrix)
+        return builder(**kwargs)
 
     def analyze_guild(
         self,
@@ -267,6 +351,11 @@ class RotePlatoonApp:
                 raise ValueError(
                     "Invalid --output-format. "
                     "Expected one of: all, coverage, gaps, owners, mine, planets, limited"
+                )
+
+            if output_format == "planets" and not planet_identifiers:
+                raise ValueError(
+                    "--output-format planets requires --planets with 1-3 identifiers."
                 )
 
             if planet_identifiers and len(planet_identifiers) > 3:
@@ -298,7 +387,7 @@ class RotePlatoonApp:
             )
 
             self.progress.update("Building coverage matrix...")
-            coverage_matrix = build_coverage_matrix(
+            coverage_matrix = self._build_coverage_matrix(
                 rosters=rosters,
                 units_data=units_data,
                 guild_name=guild_name,
@@ -311,12 +400,33 @@ class RotePlatoonApp:
             )
 
             self.progress.update("Loading ROTE platoon requirements...")
-            requirements = load_requirements()
+            requirements = self._load_requirements()
+
+            # Special handling for planets roundup analysis
+            if output_format == "planets" and planet_identifiers:
+                self.progress.update(
+                    "Loading platoon roster data for roundup analysis..."
+                )
+                roster_data = self._load_platoon_roster_data()
+                self.progress.update(
+                    f"Analyzing planets {', '.join(planet_identifiers)} for single-round completion..."
+                )
+                roundup_analyzer = self._roundup_analyzer_factory(
+                    coverage_matrix, requirements, roster_data
+                )
+                roundup_report = roundup_analyzer.analyze_planets(planet_identifiers)
+                self.progress.update("Formatting roundup report...")
+                presenter = self._build_presenter()
+                return presenter.format_planets_roundup(
+                    roundup_report,
+                    coverage_matrix.guild_name,
+                    coverage_matrix.member_count,
+                )
 
             if max_phase:
-                requirements = filter_requirements_by_phase(requirements, max_phase)
+                requirements = filter_requirements_by_tier(requirements, max_phase)
                 self.progress.update(
-                    f"Filtered to phase {max_phase}: {len(requirements.requirements)} requirements."
+                    f"Filtered to tier {max_phase}: {len(requirements.requirements)} requirements."
                 )
             else:
                 self.progress.update(
@@ -335,21 +445,24 @@ class RotePlatoonApp:
                 )
 
             self.progress.update("Analyzing platoon coverage...")
-            analyzer = CoverageAnalyzer(coverage_matrix, requirements)
+            analyzer = self._coverage_analyzer_factory(coverage_matrix, requirements)
 
             self.progress.update("Analyzing gaps and bottlenecks...")
-            gap_analyzer = GapAnalyzer(coverage_matrix, requirements)
-            bottleneck_analyzer = BottleneckAnalyzer(coverage_matrix, requirements)
+            gap_analyzer = self._gap_analyzer_factory(coverage_matrix, requirements)
+            bottleneck_analyzer = self._bottleneck_analyzer_factory(
+                coverage_matrix,
+                requirements,
+            )
 
             self.progress.update("Checking bonus zone unlock status...")
-            bonus_analyzer = BonusReadinessAnalyzer()
+            bonus_analyzer = self._bonus_readiness_analyzer_factory()
             bonus_readiness = {
                 "Zeffo": bonus_analyzer.analyze_zeffo_readiness(rosters),
                 "Mandalore": bonus_analyzer.analyze_mandalore_readiness(rosters),
             }
 
             self.progress.update(f"Formatting output: {output_format}...")
-            presenter = RotePresenter()
+            presenter = self._build_presenter()
             requester_ally_code = int(ally_code.replace("-", ""))
             return presenter.format_results(
                 analyzer,
@@ -372,9 +485,40 @@ class RotePlatoonApp:
 class RoteFarmAdvisorApp:
     """Application for generating personalized ROTE farming recommendations."""
 
-    def __init__(self, api_key: str, progress: Optional[ProgressNotifier] = None):
+    def __init__(
+        self,
+        api_key: str,
+        progress: Optional[ProgressNotifier] = None,
+        data_service: Optional[SwgohDataService] = None,
+        coverage_matrix_builder: Optional[Callable[..., object]] = None,
+        requirements_loader: Optional[Callable[[], object]] = None,
+        presenter_factory: Optional[Callable[[], RotePresenter]] = None,
+        farm_advisor_factory: Optional[Callable[..., object]] = None,
+    ):
         self.progress = progress or ProgressNotifier()
-        self.service = SwgohDataService(api_key, progress=self.progress)
+        self.service = data_service or SwgohDataService(api_key, progress=self.progress)
+        self._coverage_matrix_builder = coverage_matrix_builder or build_coverage_matrix
+        self._requirements_loader = requirements_loader or load_requirements
+        self._presenter_factory = presenter_factory or RotePresenter
+        self._farm_advisor_factory = farm_advisor_factory
+
+    def _build_coverage_matrix(self, **kwargs):
+        builder = getattr(self, "_coverage_matrix_builder", build_coverage_matrix)
+        return builder(**kwargs)
+
+    def _load_requirements(self):
+        return getattr(self, "_requirements_loader", load_requirements)()
+
+    def _build_presenter(self) -> RotePresenter:
+        return getattr(self, "_presenter_factory", RotePresenter)()
+
+    def _build_farm_advisor(self, coverage_matrix, requirements):
+        advisor_factory = getattr(self, "_farm_advisor_factory", None)
+        if advisor_factory is None:
+            from .rote_farm_advisor import FarmAdvisor
+
+            advisor_factory = FarmAdvisor
+        return advisor_factory(coverage_matrix, requirements)
 
     def recommend_for_player(
         self,
@@ -422,7 +566,7 @@ class RoteFarmAdvisorApp:
             )
 
             self.progress.update("Building coverage matrix...")
-            coverage_matrix = build_coverage_matrix(
+            coverage_matrix = self._build_coverage_matrix(
                 rosters=rosters,
                 units_data=units_data,
                 guild_name=guild_name,
@@ -430,19 +574,17 @@ class RoteFarmAdvisorApp:
             )
 
             self.progress.update("Loading ROTE platoon requirements...")
-            requirements = load_requirements()
+            requirements = self._load_requirements()
 
             if max_phase:
-                requirements = filter_requirements_by_phase(requirements, max_phase)
+                requirements = filter_requirements_by_tier(requirements, max_phase)
                 self.progress.update(
-                    f"Filtered to phase {max_phase}: {len(requirements.requirements)} requirements."
+                    f"Filtered to tier {max_phase}: {len(requirements.requirements)} requirements."
                 )
 
             self.progress.update("Generating personalized recommendations...")
-            from .rote_farm_advisor import FarmAdvisor
-
             self.progress.update("Building advisor model...")
-            advisor = FarmAdvisor(coverage_matrix, requirements)
+            advisor = self._build_farm_advisor(coverage_matrix, requirements)
             report = advisor.get_player_recommendations(
                 target_roster,
                 max_recommendations=max_recommendations,
@@ -451,8 +593,97 @@ class RoteFarmAdvisorApp:
             report.max_phase = max_phase
 
             self.progress.update("Formatting farm recommendation report...")
-            presenter = RotePresenter()
+            presenter = self._build_presenter()
             return presenter.format_personal_farm_report(report)
+
+        except ValueError as e:
+            raise AppExecutionError(f"Error: {e}") from e
+        except requests.exceptions.RequestException as e:
+            raise AppExecutionError(f"Error fetching data: {e}") from e
+        except Exception as e:
+            raise AppExecutionError(f"Error: {e}") from e
+
+
+class RotePlatoonOptimizerApp:
+    """Application for analyzing which platoon operations a guild can complete."""
+
+    def __init__(
+        self,
+        api_key: str,
+        progress: Optional[ProgressNotifier] = None,
+        data_service: Optional[SwgohDataService] = None,
+        coverage_matrix_builder: Optional[Callable[..., object]] = None,
+        platoon_roster_loader: Optional[Callable[[], object]] = None,
+        optimizer_factory: Optional[Callable[..., RotePlatoonOptimizer]] = None,
+        operations_report_formatter: Optional[Callable[..., str]] = None,
+    ):
+        self.progress = progress or ProgressNotifier()
+        self.service = data_service or SwgohDataService(api_key, progress=self.progress)
+        self._coverage_matrix_builder = coverage_matrix_builder or build_coverage_matrix
+        self._platoon_roster_loader = platoon_roster_loader or load_platoon_roster_data
+        self._optimizer_factory = optimizer_factory or RotePlatoonOptimizer
+        self._operations_report_formatter = (
+            operations_report_formatter or format_operations_report
+        )
+
+    def _build_coverage_matrix(self, **kwargs):
+        builder = getattr(self, "_coverage_matrix_builder", build_coverage_matrix)
+        return builder(**kwargs)
+
+    def _load_platoon_roster_data(self):
+        return getattr(self, "_platoon_roster_loader", load_platoon_roster_data)()
+
+    def analyze_guild(
+        self,
+        ally_code: str,
+        max_phase: Optional[int] = None,
+        refresh: bool = False,
+        ignored_players: Optional[list[str]] = None,
+    ) -> str:
+        """Analyze which operations a guild can complete to maximize GP."""
+        try:
+            guild_id, guild_name, member_ally_codes = (
+                self.service.get_guild_from_ally_code(ally_code)
+            )
+            self.progress.update(
+                f"Guild: {guild_name} ({len(member_ally_codes)} members)"
+            )
+
+            if refresh:
+                self.progress.update("Invalidating player caches...")
+                self.service.invalidate_player_caches(member_ally_codes)
+
+            self.progress.update("Loading unit metadata...")
+            units_data = self.service.get_all_units()
+
+            rosters = self.service.get_guild_rosters(
+                member_ally_codes, delay_seconds=1.0
+            )
+            self.progress.update(f"Loaded data for {len(rosters)} guild members.")
+
+            self.progress.update("Building coverage matrix...")
+            coverage_matrix = self._build_coverage_matrix(
+                rosters=rosters,
+                units_data=units_data,
+                guild_name=guild_name,
+                guild_id=guild_id,
+                ignored_players=ignored_players,
+            )
+
+            self.progress.update("Loading platoon roster data...")
+            roster_data = self._load_platoon_roster_data()
+
+            self.progress.update("Analyzing operations...")
+            optimizer = self._optimizer_factory(coverage_matrix, roster_data)
+            analyses = optimizer.analyze_all(max_phase=max_phase)
+
+            self.progress.update("Formatting results...")
+            return self._operations_report_formatter(
+                guild_name=guild_name,
+                member_count=coverage_matrix.member_count,
+                analyses=analyses,
+                max_phase=max_phase,
+            )
 
         except ValueError as e:
             raise AppExecutionError(f"Error: {e}") from e
@@ -502,8 +733,54 @@ class JourneyGuidePathApp:
             raise AppExecutionError(f"Error: {e}") from e
 
 
-# Backward-compatible alias for callers that still import the legacy class name.
-GalacticLegendPathApp = JourneyGuidePathApp
+def build_kyrotech_app(
+    api_key: str,
+    progress: Optional[ProgressNotifier] = None,
+) -> KyrotechAnalysisApp:
+    """Composition root for Kyrotech app dependencies."""
+    if progress is None:
+        return KyrotechAnalysisApp(api_key)
+    return KyrotechAnalysisApp(api_key, progress)
+
+
+def build_rote_platoon_app(
+    api_key: str,
+    progress: Optional[ProgressNotifier] = None,
+) -> RotePlatoonApp:
+    """Composition root for ROTE platoon app dependencies."""
+    if progress is None:
+        return RotePlatoonApp(api_key)
+    return RotePlatoonApp(api_key, progress)
+
+
+def build_rote_farm_app(
+    api_key: str,
+    progress: Optional[ProgressNotifier] = None,
+) -> RoteFarmAdvisorApp:
+    """Composition root for ROTE farm advisor app dependencies."""
+    if progress is None:
+        return RoteFarmAdvisorApp(api_key)
+    return RoteFarmAdvisorApp(api_key, progress)
+
+
+def build_rote_operations_app(
+    api_key: str,
+    progress: Optional[ProgressNotifier] = None,
+) -> RotePlatoonOptimizerApp:
+    """Composition root for ROTE operations app dependencies."""
+    if progress is None:
+        return RotePlatoonOptimizerApp(api_key)
+    return RotePlatoonOptimizerApp(api_key, progress)
+
+
+def build_journey_guide_app(
+    api_key: str,
+    progress: Optional[ProgressNotifier] = None,
+) -> JourneyGuidePathApp:
+    """Composition root for Journey Guide app dependencies."""
+    if progress is None:
+        return JourneyGuidePathApp(api_key)
+    return JourneyGuidePathApp(api_key, progress)
 
 
 def print_usage():
@@ -569,10 +846,18 @@ def print_usage():
     )
     print("                            --owned-only: Deprioritize unowned units")
     print()
-    print("  gl_path|gl-path <ally_code> [--target TARGET_NAME] [--top N] [--owned-only]")
-    print("                            Rank Galactic Legend paths from Journey Guide data")
-    print("                            --target: Limit analysis to one GL by name match")
-    print("                            --top: Number of ranked paths to show (default: 3)")
+    print(
+        "  gl_path|gl-path <ally_code> [--target TARGET_NAME] [--top N] [--owned-only]"
+    )
+    print(
+        "                            Rank Galactic Legend paths from Journey Guide data"
+    )
+    print(
+        "                            --target: Limit analysis to one GL by name match"
+    )
+    print(
+        "                            --top: Number of ranked paths to show (default: 3)"
+    )
     print("                            --owned-only: Deprioritize unowned units")
     print()
     print("Examples:")
@@ -625,7 +910,7 @@ def run_kyrotech():
             faction = sys.argv[i + 1]
             break
 
-    app = KyrotechAnalysisApp(SWGOH_API_KEY)
+    app = build_kyrotech_app(SWGOH_API_KEY)
     try:
         if faction:
             output = app.find_all_faction_kyrotech(
@@ -767,7 +1052,7 @@ def run_rote_platoon():
         print(f"Error: {e}")
         sys.exit(1)
 
-    app = RotePlatoonApp(SWGOH_API_KEY)
+    app = build_rote_platoon_app(SWGOH_API_KEY)
     try:
         output = app.analyze_guild(
             ally_code,
@@ -809,7 +1094,7 @@ def run_rote_limited():
         print(f"Error: {e}")
         sys.exit(1)
 
-    app = RotePlatoonApp(SWGOH_API_KEY)
+    app = build_rote_platoon_app(SWGOH_API_KEY)
     try:
         output = app.analyze_guild(
             ally_code,
@@ -864,7 +1149,7 @@ def run_rote_farm():
         elif arg == "--include-unowned":
             include_unowned = True
 
-    app = RoteFarmAdvisorApp(SWGOH_API_KEY)
+    app = build_rote_farm_app(SWGOH_API_KEY)
     try:
         output = app.recommend_for_player(
             ally_code,
@@ -872,6 +1157,64 @@ def run_rote_farm():
             max_recommendations=max_recommendations,
             include_unowned=include_unowned,
         )
+        print(output)
+    except AppExecutionError as e:
+        print(str(e))
+        traceback.print_exc()
+        sys.exit(1)
+
+
+def run_rote_operations():
+    """Entry point for rote-operations CLI command."""
+    if len(sys.argv) < 2:
+        print(
+            "Usage: rote-operations <ally_code> [--max-phase N] [--refresh] [--ignore-players PLAYER1,PLAYER2,...]"
+        )
+        sys.exit(1)
+
+    if not SWGOH_API_KEY:
+        print("Error: SWGOH_API_KEY not found in environment variables")
+        sys.exit(1)
+
+    try:
+        ally_code, options_start = _parse_ally_code_arg(sys.argv)
+    except ValueError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+
+    max_phase = None
+    refresh = False
+    ignored_players = None
+    i = options_start
+    while i < len(sys.argv):
+        arg = sys.argv[i]
+        if arg == "--max-phase" and i + 1 < len(sys.argv):
+            max_phase = int(sys.argv[i + 1])
+            i += 2
+            continue
+        if arg == "--refresh":
+            refresh = True
+        if arg in {"--ignore-players", "--ignored-players"} and i + 1 < len(sys.argv):
+            players = []
+            j = i + 1
+            while j < len(sys.argv) and not sys.argv[j].startswith("--"):
+                players.extend(p.strip() for p in sys.argv[j].split(",") if p.strip())
+                j += 1
+            ignored_players = players if players else None
+            i = j
+            continue
+        i += 1
+
+    app = build_rote_operations_app(SWGOH_API_KEY)
+    try:
+        output = app.analyze_guild(
+            ally_code,
+            max_phase=max_phase,
+            refresh=refresh,
+            ignored_players=ignored_players,
+        )
+        # Use utf-8 encoding to support Unicode characters like checkmarks
+        sys.stdout.reconfigure(encoding="utf-8")
         print(output)
     except AppExecutionError as e:
         print(str(e))
@@ -892,11 +1235,16 @@ def run_journey_guide(target_kind: Optional[str] = None):
         print("Please create a .env file with your API key")
         sys.exit(1)
 
-    ally_code = sys.argv[1]
+    try:
+        ally_code, options_start = _parse_ally_code_arg(sys.argv)
+    except ValueError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+
     target_gl = None
     top_n = 3
     include_unowned = True
-    i = 2
+    i = options_start
 
     while i < len(sys.argv):
         arg = sys.argv[i]
@@ -912,7 +1260,7 @@ def run_journey_guide(target_kind: Optional[str] = None):
             include_unowned = False
         i += 1
 
-    app = JourneyGuidePathApp(SWGOH_API_KEY)
+    app = build_journey_guide_app(SWGOH_API_KEY)
     try:
         output = app.analyze_player(
             ally_code=ally_code,
@@ -949,6 +1297,8 @@ def main():
         "rote-limited": run_rote_limited,
         "rote_farm": run_rote_farm,
         "rote-farm": run_rote_farm,
+        "rote_operations": run_rote_operations,
+        "rote-operations": run_rote_operations,
         "journey_guide": run_journey_guide,
         "journey-guide": run_journey_guide,
         "gl_path": run_gl_path,

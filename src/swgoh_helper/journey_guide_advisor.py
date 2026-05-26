@@ -36,6 +36,7 @@ from .models import (
 )
 from .progress_scorer import ProgressScorer
 from .rote_proximity_analyzer import load_relic_costs
+from .services.unit_service import UnitService
 
 
 def _normalize_name(name: str) -> str:
@@ -46,10 +47,15 @@ def _normalize_name(name: str) -> str:
 class JourneyGuideAdvisor:
     """Ranks Journey Guide unlock paths by roster distance."""
 
-    def __init__(self, requirements_path: Path | None = None):
+    def __init__(
+        self,
+        requirements_path: Path | None = None,
+        unit_service: UnitService | None = None,
+    ):
         self.requirements_path = requirements_path or self._default_requirements_path()
         self.paths = self._load_requirements(self.requirements_path)
         self.relic_costs = load_relic_costs()
+        self.unit_service = unit_service or UnitService()
         self.scorer = ProgressScorer(
             relic_weight=RELIC_WEIGHT,
             gear_weight=GEAR_WEIGHT,
@@ -68,11 +74,18 @@ class JourneyGuideAdvisor:
         target_kind: str | None = None,
     ) -> JourneyPathReport:
         """Analyze and rank Journey Guide paths for a player."""
+        units_by_id = self.unit_service.build_units_lookup(units_data.data)
         unit_index = self._build_unit_index(units_data.data)
         player_units = {u.data.base_id: u.data for u in player.units}
         candidate_paths = self._filter_paths(target_gl, target_kind)
         scores = [
-            self._score_path(path, unit_index, player_units, include_unowned)
+            self._score_path(
+                path,
+                units_by_id,
+                unit_index,
+                player_units,
+                include_unowned,
+            )
             for path in candidate_paths
             if not self._player_owns(path, unit_index, player_units)
         ]
@@ -158,6 +171,8 @@ class JourneyGuideAdvisor:
     def _format_target(self, requirement: JourneyRequirementProgress) -> str:
         if requirement.required_relic is not None:
             return f"R{requirement.required_relic}"
+        if requirement.is_ship:
+            return f"{requirement.required_stars}*"
         if requirement.required_gear is not None:
             return f"G{requirement.required_gear}/{requirement.required_stars}*"
         return f"{requirement.required_stars}*"
@@ -165,6 +180,8 @@ class JourneyGuideAdvisor:
     def _format_current(self, requirement: JourneyRequirementProgress) -> str:
         if not requirement.owned:
             return "unowned"
+        if requirement.is_ship:
+            return f"{requirement.current_stars}*"
         if requirement.current_relic >= 0:
             return f"R{requirement.current_relic} ({requirement.current_stars}*)"
         return f"G{requirement.current_gear}/{requirement.current_stars}*"
@@ -172,12 +189,19 @@ class JourneyGuideAdvisor:
     def _score_path(
         self,
         path: JourneyPathDefinition,
+        units_by_id: dict[str, Unit],
         unit_index: dict[str, Unit],
         player_units: dict[str, object],
         include_unowned: bool,
     ) -> JourneyPathScore:
         progress = [
-            self._score_requirement(req, unit_index, player_units, include_unowned)
+            self._score_requirement(
+                req,
+                units_by_id,
+                unit_index,
+                player_units,
+                include_unowned,
+            )
             for req in path.requirements
         ]
         completed = sum(1 for p in progress if p.complete)
@@ -195,22 +219,34 @@ class JourneyGuideAdvisor:
     def _score_requirement(
         self,
         requirement: JourneyRequirement,
+        units_by_id: dict[str, Unit],
         unit_index: dict[str, Unit],
         player_units: dict[str, object],
         include_unowned: bool,
     ) -> JourneyRequirementProgress:
+        display_name = requirement.unit_name
+        if requirement.unit_id:
+            # Prefer live unit metadata names when available to avoid raw base IDs.
+            unit_meta = units_by_id.get(requirement.unit_id)
+            if unit_meta is not None:
+                display_name = unit_meta.name
+
         if requirement.unit_id:
             player_unit = player_units.get(requirement.unit_id)
         else:
             unit = self._resolve_unit(requirement.unit_name, unit_index)
             player_unit = player_units.get(unit.base_id) if unit else None
+        is_ship = self._is_ship_requirement(requirement, units_by_id, unit_index)
         owned = player_unit is not None
         relic = getattr(player_unit, "relic_tier_or_minus_one", -1) if owned else -1
         gear = getattr(player_unit, "gear_level", 0) if owned else 0
         stars = getattr(player_unit, "rarity", 0) if owned else 0
-        complete = self._is_requirement_complete(requirement, owned, relic, gear, stars)
+        complete = self._is_requirement_complete(
+            requirement, is_ship, owned, relic, gear, stars
+        )
         distance = self._requirement_distance(
             requirement,
+            is_ship,
             owned,
             relic,
             gear,
@@ -218,9 +254,10 @@ class JourneyGuideAdvisor:
             include_unowned,
         )
         return JourneyRequirementProgress(
-            unit_name=requirement.unit_name,
+            unit_name=display_name,
+            is_ship=is_ship,
             required_relic=requirement.required_relic,
-            required_gear=requirement.required_gear,
+            required_gear=None if is_ship else requirement.required_gear,
             required_stars=requirement.required_stars,
             owned=owned,
             complete=complete,
@@ -233,6 +270,7 @@ class JourneyGuideAdvisor:
     def _is_requirement_complete(
         self,
         requirement: JourneyRequirement,
+        is_ship: bool,
         owned: bool,
         relic: int,
         gear: int,
@@ -244,13 +282,14 @@ class JourneyGuideAdvisor:
             return False
         if requirement.required_relic is not None:
             return relic >= requirement.required_relic
-        if requirement.required_gear is not None:
+        if not is_ship and requirement.required_gear is not None:
             return gear >= requirement.required_gear
         return True
 
     def _requirement_distance(
         self,
         requirement: JourneyRequirement,
+        is_ship: bool,
         owned: bool,
         relic: int,
         gear: int,
@@ -264,7 +303,7 @@ class JourneyGuideAdvisor:
                 stars,
                 requirement.required_relic,
             )
-        elif requirement.required_gear is not None:
+        elif not is_ship and requirement.required_gear is not None:
             base = self.scorer.gear_distance(
                 max(gear, 1),
                 stars,
@@ -309,17 +348,35 @@ class JourneyGuideAdvisor:
         return [p for p in filtered if normalized in _normalize_name(p.name)]
 
     def _resolve_unit(self, unit_name: str, unit_index: dict[str, Unit]) -> Unit | None:
-        key = _normalize_name(unit_name)
-        exact = unit_index.get(key)
-        if exact is not None:
-            return exact
-        return next((unit for name, unit in unit_index.items() if key in name), None)
+        return self.unit_service.resolve_unit_by_name(
+            unit_name,
+            unit_index,
+            normalizer=_normalize_name,
+            allow_partial=True,
+        )
+
+    def _is_ship_requirement(
+        self,
+        requirement: JourneyRequirement,
+        units_by_id: dict[str, Unit],
+        unit_index: dict[str, Unit],
+    ) -> bool:
+        if requirement.unit_id:
+            unit = units_by_id.get(requirement.unit_id)
+            if unit is not None:
+                return self.unit_service.is_ship_combat_type(
+                    getattr(unit, "combat_type", None)
+                )
+        unit = self._resolve_unit(requirement.unit_name, unit_index)
+        return bool(
+            unit
+            and self.unit_service.is_ship_combat_type(
+                getattr(unit, "combat_type", None)
+            )
+        )
 
     def _build_unit_index(self, units: list[Unit]) -> dict[str, Unit]:
-        index = {}
-        for unit in units:
-            index[_normalize_name(unit.name)] = unit
-        return index
+        return self.unit_service.build_name_index(units, normalizer=_normalize_name)
 
     def _load_requirements(self, path: Path) -> list[JourneyPathDefinition]:
         with path.open("r", encoding="utf-8") as file:

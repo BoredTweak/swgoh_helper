@@ -1,5 +1,5 @@
 """
-ROTE Coverage Matrix Builder - Phase 3 Implementation
+ROTE Coverage Matrix Builder - Tiered Planet Depth Implementation
 
 Aggregates guild-wide unit eligibility for Rise of the Empire platoon analysis.
 Builds a coverage matrix showing how many players have each unit at each relic threshold.
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .constants import PATH_TO_PLANET_PREFIX
-from .models import CombatType, PlayerResponse, Unit, UnitsResponse
+from .models import PlayerResponse, Unit, UnitsResponse
 from .models.rote import (
     RotePath,
     SimpleRoteRequirements,
@@ -20,6 +20,7 @@ from .models.rote import (
     CoverageMatrix,
     RequirementCoverage,
 )
+from .services.unit_service import UnitService
 
 
 class RoteConfig:
@@ -44,32 +45,32 @@ class RoteConfig:
     ALIGNMENT_DARK = 2
     ALIGNMENT_NEUTRAL = 3  # (Not used in game, but included for completeness)
 
-    # Territory phase mapping (which phase each planet is in)
-    # Format: territory_name -> phase_number (use 'b' suffix for bonus planets)
-    TERRITORY_PHASE = {
-        # Phase 1
+    # Territory tier mapping (planet depth in the ROTE map)
+    # Format: territory_name -> tier_number (use 'b' suffix for bonus planets)
+    TERRITORY_TIER = {
+        # Tier 1
         "Coruscant": "1",
         "Mustafar": "1",
         "Corellia": "1",
-        # Phase 2
+        # Tier 2
         "Bracca": "2",
         "Geonosis": "2",
         "Felucia": "2",
-        # Phase 3
+        # Tier 3
         "Kashyyyk": "3",
         "Dathomir": "3",
         "Tatooine": "3",
         "Zeffo": "3b",  # Bonus planet
-        # Phase 4
+        # Tier 4
         "Lothal": "4",
         "Kessel": "4",
         "Haven-class Medical Station": "4",
         "Mandalore": "4b",  # Bonus planet
-        # Phase 5
+        # Tier 5
         "Scarif": "5",
         "Malachor": "5",
         "Vandor": "5",
-        # Phase 6
+        # Tier 6
         "Ring of Kafrene": "6",
         "Hoth": "6",
         "Death Star": "6",
@@ -79,10 +80,15 @@ class RoteConfig:
 class CoverageMatrixBuilder:
     """Builds a coverage matrix from guild roster data."""
 
-    def __init__(self, units_data: UnitsResponse):
-        self.units_lookup: Dict[str, Unit] = {
-            unit.base_id: unit for unit in units_data.data
-        }
+    def __init__(
+        self,
+        units_data: UnitsResponse,
+        unit_service: UnitService | None = None,
+    ):
+        self.unit_service = unit_service or UnitService()
+        self.units_lookup: Dict[str, Unit] = self.unit_service.build_units_lookup(
+            units_data.data
+        )
 
     def build_from_rosters(
         self,
@@ -160,7 +166,7 @@ class CoverageMatrixBuilder:
                 continue
 
             # Ships use star level, characters use relic tier
-            if unit_meta.combat_type == CombatType.SHIP:
+            if self.unit_service.is_ship_unit(unit_meta):
                 if unit_data.rarity < 7:
                     continue
                 effective_tier = unit_data.rarity
@@ -231,7 +237,7 @@ class PathEligibilityFilter:
         return {
             unit_id: coverage
             for unit_id, coverage in units.items()
-            if coverage.combat_type == CombatType.CHARACTER
+            if UnitService.is_character_combat_type(coverage.combat_type)
         }
 
 
@@ -328,28 +334,28 @@ def load_requirements(path: Optional[Path] = None) -> SimpleRoteRequirements:
     return RoteRequirementsLoader.load(path)
 
 
-def filter_requirements_by_phase(
-    requirements: SimpleRoteRequirements, max_phase: str
+def filter_requirements_by_tier(
+    requirements: SimpleRoteRequirements, max_tier: str
 ) -> SimpleRoteRequirements:
-    """Filter requirements to only include territories up to max_phase."""
-    base_phases = ["1", "2", "3", "4", "5", "6"]
+    """Filter requirements to only include territories up to max_tier."""
+    base_tiers = ["1", "2", "3", "4", "5", "6"]
 
     try:
-        max_phase_idx = base_phases.index(max_phase)
+        max_tier_idx = base_tiers.index(max_tier)
     except ValueError:
-        print(f"Warning: Unknown phase '{max_phase}', using all phases.")
+        print(f"Warning: Unknown tier '{max_tier}', using all tiers.")
         return requirements
 
-    included_phases = set()
-    for i in range(max_phase_idx + 1):
-        phase = base_phases[i]
-        included_phases.add(phase)
-        included_phases.add(f"{phase}b")  # Include bonus planet for this phase
+    included_tiers = set()
+    for i in range(max_tier_idx + 1):
+        tier = base_tiers[i]
+        included_tiers.add(tier)
+        included_tiers.add(f"{tier}b")  # Include bonus planet for this tier
 
     filtered_reqs = []
     for req in requirements.requirements:
-        territory_phase = RoteConfig.TERRITORY_PHASE.get(req.territory, "99")
-        if territory_phase in included_phases:
+        territory_tier = RoteConfig.TERRITORY_TIER.get(req.territory, "99")
+        if territory_tier in included_tiers:
             filtered_reqs.append(req)
 
     return SimpleRoteRequirements(
@@ -368,10 +374,10 @@ def _normalize_planet_identifier(identifier: str) -> str:
 
     def _normalize_suffix(suffix: str) -> str:
         is_bonus = suffix.endswith("B")
-        phase_number = suffix[:-1] if is_bonus else suffix
-        if not phase_number.isdigit():
+        tier_number = suffix[:-1] if is_bonus else suffix
+        if not tier_number.isdigit():
             return ""
-        return f"{phase_number}{'B' if is_bonus else ''}"
+        return f"{tier_number}{'B' if is_bonus else ''}"
 
     if normalized.startswith("DS"):
         suffix = _normalize_suffix(normalized[2:])
@@ -394,17 +400,17 @@ def _requirement_planet_identifier(requirement: UnitRequirement) -> str:
     if prefix is None:
         return ""
 
-    phase = RoteConfig.TERRITORY_PHASE.get(requirement.territory)
-    if phase is None:
+    tier = RoteConfig.TERRITORY_TIER.get(requirement.territory)
+    if tier is None:
         return ""
 
-    phase_text = phase.upper()
-    is_bonus = phase_text.endswith("B")
-    phase_number = phase_text[:-1] if is_bonus else phase_text
-    if not phase_number.isdigit():
+    tier_text = tier.upper()
+    is_bonus = tier_text.endswith("B")
+    tier_number = tier_text[:-1] if is_bonus else tier_text
+    if not tier_number.isdigit():
         return ""
 
-    return f"{prefix}{phase_number}{'B' if is_bonus else ''}"
+    return f"{prefix}{tier_number}{'B' if is_bonus else ''}"
 
 
 def filter_requirements_by_planet_identifiers(

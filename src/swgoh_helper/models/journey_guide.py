@@ -31,6 +31,7 @@ class JourneyRequirementProgress(BaseModel):
     """Current player progress for one requirement."""
 
     unit_name: str
+    is_ship: bool = False
     required_relic: Optional[int] = None
     required_gear: Optional[int] = None
     required_stars: int = 7

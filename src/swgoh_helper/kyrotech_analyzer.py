@@ -11,12 +11,12 @@ from .constants import (
 )
 from .models import (
     CharacterKyrotechResult,
-    CombatType,
     GearPiece,
     GearTier,
     PlayerUnit,
     Unit,
 )
+from .services.unit_service import UnitService
 
 
 class KyrotechAnalyzer:
@@ -118,6 +118,7 @@ class RosterAnalyzer:
 
     def __init__(self, kyrotech_analyzer: KyrotechAnalyzer):
         self.kyrotech_analyzer = kyrotech_analyzer
+        self.unit_service = UnitService()
 
     def analyze_roster(
         self, player_units: List[PlayerUnit], units_by_id: Dict[str, Unit]
@@ -170,7 +171,7 @@ class RosterAnalyzer:
                 if base_id in owned_ids:
                     continue
                 # Skip ships
-                if unit_info.combat_type == CombatType.SHIP:
+                if self.unit_service.is_ship_unit(unit_info):
                     continue
                 if exclude_era_units and self._is_era_unit(unit_info):
                     continue
@@ -223,31 +224,7 @@ class RosterAnalyzer:
         faction_results = [
             r
             for r in all_results
-            if faction
-            in units_by_id.get(
-                r.base_id,
-                Unit(
-                    name="",
-                    base_id="",
-                    url="",
-                    image="",
-                    power=0,
-                    description="",
-                    combat_type=1,
-                    gear_levels=[],
-                    alignment=0,
-                    categories=[],
-                    ability_classes=[],
-                    role="",
-                    activate_shard_count=0,
-                    is_capital_ship=False,
-                    is_galactic_legend=False,
-                    made_available_on="",
-                    crew_base_ids=[],
-                    omicron_ability_ids=[],
-                    zeta_ability_ids=[],
-                ),
-            ).categories
+            if faction in self._categories_for_unit_id(units_by_id, r.base_id)
         ]
 
         return faction_results
@@ -265,7 +242,7 @@ class RosterAnalyzer:
         unit_info = units_by_id[base_id]
 
         # Skip ships
-        if unit_info.combat_type == CombatType.SHIP:
+        if self.unit_service.is_ship_unit(unit_info):
             return None
 
         equipped_gear = [
@@ -352,6 +329,8 @@ class RosterAnalyzer:
             return None
 
         unit_info = units_by_id[base_id]
+        if self.unit_service.is_ship_unit(unit_info):
+            return None
         equipped_gear = [
             slot.base_id for slot in player_unit.data.gear if slot.is_obtained
         ]
@@ -365,5 +344,11 @@ class RosterAnalyzer:
         total_kyrotech = sum(kyrotech_needs.values())
         return (unit_info.name, current_gear, kyrotech_needs, total_kyrotech)
 
-    def build_units_lookup(self, units: List[Unit]) -> Dict[str, Unit]:
-        return {unit.base_id: unit for unit in units}
+    @staticmethod
+    def _categories_for_unit_id(
+        units_by_id: Dict[str, Unit], unit_id: str
+    ) -> List[str]:
+        unit_info = units_by_id.get(unit_id)
+        if unit_info is None:
+            return []
+        return unit_info.categories

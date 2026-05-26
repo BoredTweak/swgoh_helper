@@ -13,6 +13,9 @@ KYROTECH_SALVAGE_IDS = {
 
 MAX_GEAR_TIER = 13
 
+# Ship ownership threshold for territory operations
+SHIP_STAR_REQUIREMENT = 7
+
 # Unlock thresholds
 ZEFFO_THRESHOLD = 30
 MANDALORE_THRESHOLD = 25

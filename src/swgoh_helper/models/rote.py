@@ -11,7 +11,6 @@ from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field, computed_field
 
-
 # ===== Enums =====
 
 
@@ -494,3 +493,99 @@ class PersonalFarmReport(BaseModel):
 
     # Units where player already qualifies (for reference)
     already_qualified: List[str] = Field(default_factory=list)
+
+
+# ===== Platoon Operations Optimization Models =====
+
+
+class BlockingUnit(BaseModel):
+    """A unit that prevents an operation from being completed."""
+
+    unit_name: str
+    slots_needed: int
+    owners_available: int
+
+    @computed_field
+    @property
+    def shortage(self) -> int:
+        return max(0, self.slots_needed - self.owners_available)
+
+
+class LowBufferUnit(BaseModel):
+    """A required unit with a small deployment buffer for an operation."""
+
+    unit_name: str
+    slots_needed: int
+    owners_available: int
+    deployable_players: List[str] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def buffer(self) -> int:
+        return self.owners_available - self.slots_needed
+
+
+class OperationAnalysis(BaseModel):
+    """Analysis of a single platoon operation's fillability."""
+
+    operation_num: int
+    total_slots: int
+    fillable_slots: int
+    blocking_units: List[BlockingUnit] = Field(default_factory=list)
+    low_buffer_units: List[LowBufferUnit] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def unfillable_slots(self) -> int:
+        return sum(u.shortage for u in self.blocking_units)
+
+    @computed_field
+    @property
+    def is_completable(self) -> bool:
+        return self.unfillable_slots == 0
+
+
+class TerritoryOperationsAnalysis(BaseModel):
+    """Operations analysis for all platoons in one territory."""
+
+    territory: str
+    path: RotePath
+    phase: int
+    is_bonus: bool
+    min_relic: int
+    gp_per_operation: int
+    operations: List[OperationAnalysis]
+
+    @computed_field
+    @property
+    def completable_count(self) -> int:
+        return sum(1 for op in self.operations if op.is_completable)
+
+    @computed_field
+    @property
+    def max_gp(self) -> int:
+        return self.completable_count * self.gp_per_operation
+
+
+class TerritoryPlatoonData(BaseModel):
+    """One territory entry from the platoon_requirements territories array."""
+
+    planet_id: str
+    territory: str
+    path: RotePath
+    phase: int
+    is_bonus: bool
+    min_relic: int
+    operation_effect: str
+    gp_per_operation: int
+    gp_thresholds: Dict[str, int]
+    platoon_roster: Dict[str, List[str]]  # op_num ("1"-"6") -> list of unit IDs
+
+
+class RotePlatoonRosterData(BaseModel):
+    """Full platoon_requirements JSON including territories with rosters."""
+
+    version: str
+    last_updated: str
+    notes: Optional[str] = None
+    territories: List[TerritoryPlatoonData] = Field(default_factory=list)
