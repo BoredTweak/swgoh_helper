@@ -3,7 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 from typing import Optional
 
-from swgoh_helper.app import KyrotechAnalysisApp
+from swgoh_helper.app import build_kyrotech_app
 from swgoh_discord.utils import (
     DiscordProgressNotifier,
     log_command,
@@ -51,7 +51,7 @@ class KyrotechCog(commands.Cog):
                 return
 
             notifier = DiscordProgressNotifier()
-            app = KyrotechAnalysisApp(self.api_key, progress=notifier)
+            app = build_kyrotech_app(self.api_key, progress=notifier)
             if faction:
                 output = await run_with_progress(
                     interaction,

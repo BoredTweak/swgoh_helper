@@ -30,6 +30,14 @@ def _fake_units_response(units: list[tuple[str, str]]):
     return SimpleNamespace(data=unit_objects)
 
 
+def _fake_units_response_with_types(units: list[tuple[str, str, int]]):
+    unit_objects = [
+        SimpleNamespace(name=name, base_id=base_id, combat_type=combat_type)
+        for name, base_id, combat_type in units
+    ]
+    return SimpleNamespace(data=unit_objects)
+
+
 def _journey_guide(
     targets: list[dict], catalog_units: dict[str, str] | None = None
 ) -> dict:
@@ -184,6 +192,37 @@ def test_format_report_orders_unlock_path_by_lowest_weight(tmp_path):
     assert "Unlock path (lowest weight first):" in output
     assert "weight" in output
     assert output.index("1. Easy Unit") < output.index("2. Hard Unit")
+
+
+def test_format_report_omits_gear_for_ships(tmp_path):
+    data = _journey_guide(
+        [
+            _entry(
+                "SHIPGL",
+                "Ship GL",
+                [_req("SHIP1", min_stars=7)],
+            ),
+        ],
+        catalog_units={"SHIP1": "Rey's Millennium Falcon"},
+    )
+    requirements_path = tmp_path / "journey_guide_requirements.json"
+    requirements_path.write_text(json.dumps(data), encoding="utf-8")
+
+    advisor = JourneyGuideAdvisor(requirements_path=requirements_path)
+    units_data = _fake_units_response_with_types(
+        [("Rey's Millennium Falcon", "SHIP1", 2)]
+    )
+    player = _fake_player(
+        "Test Player",
+        123456789,
+        [_fake_player_unit("SHIP1", relic=-1, gear=1, stars=7)],
+    )
+
+    report = advisor.analyze(player, units_data)
+    output = advisor.format_report(report)
+
+    assert "Rey's Millennium Falcon: 7* meets 7*" in output
+    assert "G1/7*" not in output
 
 
 def test_relic_requirement_still_costs_when_stars_are_short(tmp_path):

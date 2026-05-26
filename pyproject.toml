@@ -20,6 +20,7 @@ kyrotech = "swgoh_helper.app:run_kyrotech"
 rote-platoon = "swgoh_helper.app:run_rote_platoon"
 rote-limited = "swgoh_helper.app:run_rote_limited"
 rote-farm = "swgoh_helper.app:run_rote_farm"
+rote-operations = "swgoh_helper.app:run_rote_operations"
 journey-guide = "swgoh_helper.app:run_journey_guide"
 rote_bonus_readiness = "swgoh_helper.rote_bonus_readiness:run_rote_bonus_readiness"
 swgoh-discord = "swgoh_discord.bot:main"
@@ -33,6 +34,7 @@ packages = ["src/swgoh_helper", "src/swgoh_discord"]
 
 [dependency-groups]
 dev = [
+    "isort>=5.13.2",
     "pytest>=9.0.2",
     "ruff>=0.15.8",
 ]

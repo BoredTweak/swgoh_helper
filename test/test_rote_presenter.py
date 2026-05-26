@@ -14,6 +14,13 @@ from swgoh_helper.rote_bottleneck_analyzer import BottleneckAnalyzer
 from swgoh_helper.rote_coverage import CoverageAnalyzer
 from swgoh_helper.rote_gap_analyzer import GapAnalyzer
 from swgoh_helper.rote_presenter import RotePresenter
+from swgoh_helper.rote_roundup_analyzer import (
+    RoundupAggregateRequirement,
+    RoundupLimitedUnit,
+    RoundupOperationStatus,
+    RoundupPlanetStatus,
+    RoundupReport,
+)
 
 
 def test_output_format_owners_groups_requirements_by_territory():
@@ -94,7 +101,7 @@ def test_output_format_owners_groups_requirements_by_territory():
     )
 
     assert "**Requirement Owners**" in output
-    assert "P1 Mustafar:" in output
+    assert "T1 Mustafar:" in output
     assert "- Darth Vader R7 x2: Alpha, Beta" in output
     assert "- Grand Admiral Thrawn R5: (none)" in output
 
@@ -253,7 +260,7 @@ def test_output_format_gaps_includes_noncritical_unfillable_gaps():
         output_format="gaps",
     )
 
-    assert "P3 Dathomir:" in output
+    assert "T3 Dathomir:" in output
     assert "- Mother Talzin R7: 4/5 (Alpha, Beta, Gamma, Delta)" in output
 
 
@@ -382,7 +389,7 @@ def test_output_format_mine_groups_requester_coverage_by_territory():
     )
 
     assert "**Your Planet Coverage**" in output
-    assert "P1 Mustafar:" in output
+    assert "T1 Mustafar:" in output
     assert "You own **2/2** at the required levels." in output
     assert "- Darth Vader R7" in output
     assert "- Grand Admiral Thrawn R5" in output
@@ -607,10 +614,7 @@ def test_output_format_mine_adds_limited_availability_callout():
     assert (
         "You own **3/3** characters and **1/1** ships at the required levels." in output
     )
-    assert (
-        "- Darth Vader R7 **You are one of only 4 players that own this unit "
-        "at the required level**" in output
-    )
+    assert "- Darth Vader R7 **You are one of only" not in output
     assert (
         "- Grand Moff Tarkin R5 "
         "**PRIORITY DEPLOY: You are the only player that owns this unit at the required level**"
@@ -1021,8 +1025,178 @@ def test_output_format_planets_lists_unit_counts_by_planet():
     )
 
     assert "**Planet Requirements**" in output
-    assert "P1 Mustafar:" in output
-    assert "P1 Coruscant:" in output
+    assert "T1 Mustafar:" in output
+    assert "T1 Coruscant:" in output
     assert "- Jedi Knight Revan R5: need 2, guild has 2" in output
     assert "- Jedi Knight Revan R5: need 1, guild has 2" in output
     assert "- Chimaera 7*: need 1, guild has 1" in output
+
+
+def test_planets_roundup_calls_out_cross_planet_contention_for_shared_shortfall():
+    """Roundup output should explain simultaneous shortfalls even when planets look complete in isolation."""
+    report = RoundupReport(
+        selected_planets=["DS2", "N2", "LS2"],
+        planet_statuses=[
+            RoundupPlanetStatus(
+                territory="Geonosis",
+                path="dark_side",
+                phase=2,
+                is_bonus=False,
+                min_relic=6,
+                operations=[
+                    RoundupOperationStatus(
+                        territory="Geonosis",
+                        operation_num=1,
+                        total_slots=15,
+                        fillable_slots=15,
+                    )
+                ],
+            )
+        ],
+        aggregated_requirements=[
+            RoundupAggregateRequirement(
+                unit_id="BOBAFETTSCION",
+                unit_name="Boba Fett, Scion of Jango",
+                min_relic=6,
+                is_ship=False,
+                needed=12,
+                available=10,
+                territories=["Geonosis", "Felucia", "Bracca"],
+                deployable_players=["Player A", "Player B"],
+            )
+        ],
+    )
+
+    output = RotePresenter().format_planets_roundup(report, "Test Guild", 50)
+
+    assert "❌ Boba Fett, Scion of Jango: R6+: need 12, 10 available" in output
+
+
+def test_planets_roundup_marks_limited_requirements_with_warning_status():
+    """Combined roundup requirements should use warning status for limited availability."""
+    report = RoundupReport(
+        selected_planets=["DS2"],
+        planet_statuses=[],
+        aggregated_requirements=[
+            RoundupAggregateRequirement(
+                unit_id="LIMITED_UNIT",
+                unit_name="Limited Unit",
+                min_relic=6,
+                is_ship=False,
+                needed=2,
+                available=3,
+                territories=["Geonosis"],
+                deployable_players=["Player A", "Player B", "Player C"],
+            ),
+            RoundupAggregateRequirement(
+                unit_id="HEALTHY_UNIT",
+                unit_name="Healthy Unit",
+                min_relic=6,
+                is_ship=False,
+                needed=2,
+                available=5,
+                territories=["Geonosis"],
+                deployable_players=[
+                    "Player A",
+                    "Player B",
+                    "Player C",
+                    "Player D",
+                    "Player E",
+                ],
+            ),
+        ],
+    )
+
+    output = RotePresenter().format_planets_roundup(report, "Test Guild", 50)
+
+    assert "⚠️ Limited Unit: R6+: need 2, 3 available" in output
+    assert "✅ Healthy Unit: R6+: need 2, 5 available" in output
+
+
+def test_planets_roundup_groups_same_unit_across_multiple_relic_tiers():
+    """Combined roundup output should list each unit once with tier breakdown details."""
+    report = RoundupReport(
+        selected_planets=["DS2", "N3"],
+        planet_statuses=[],
+        aggregated_requirements=[
+            RoundupAggregateRequirement(
+                unit_id="BOBAFETTSCION",
+                unit_name="Boba Fett, Scion of Jango",
+                min_relic=6,
+                is_ship=False,
+                needed=7,
+                available=12,
+                shared_available=6,
+                territories=["Geonosis"],
+                deployable_players=[],
+            ),
+            RoundupAggregateRequirement(
+                unit_id="BOBAFETTSCION",
+                unit_name="Boba Fett, Scion of Jango",
+                min_relic=7,
+                is_ship=False,
+                needed=6,
+                available=9,
+                shared_available=9,
+                territories=["Tatooine"],
+                deployable_players=[],
+            ),
+        ],
+    )
+
+    output = RotePresenter().format_planets_roundup(report, "Test Guild", 50)
+
+    assert (
+        "❌ Boba Fett, Scion of Jango: R7+: need 6, 9 available; "
+        "R6+: need 7, 12 total (6 allocatable after higher tiers)"
+    ) in output
+    assert output.count("Boba Fett, Scion of Jango") == 1
+
+
+def test_planets_roundup_marks_operation_limited_units_as_warning():
+    """Combined roundup should surface warning when operations flag a unit as limited."""
+    report = RoundupReport(
+        selected_planets=["DS2"],
+        planet_statuses=[
+            RoundupPlanetStatus(
+                territory="Geonosis",
+                path="dark_side",
+                phase=2,
+                is_bonus=False,
+                min_relic=6,
+                operations=[
+                    RoundupOperationStatus(
+                        territory="Geonosis",
+                        operation_num=5,
+                        total_slots=15,
+                        fillable_slots=15,
+                        limited_units=[
+                            RoundupLimitedUnit(
+                                unit_name="B2 Super Battle Droid",
+                                needed=1,
+                                available=3,
+                                deployable_players=["Player A", "Player B", "Player C"],
+                            )
+                        ],
+                    )
+                ],
+            )
+        ],
+        aggregated_requirements=[
+            RoundupAggregateRequirement(
+                unit_id="B2SUPERBATTLEDROID",
+                unit_name="B2 Super Battle Droid",
+                min_relic=6,
+                is_ship=False,
+                needed=2,
+                available=4,
+                shared_available=4,
+                territories=["Geonosis"],
+                deployable_players=["Player A", "Player B", "Player C", "Player D"],
+            )
+        ],
+    )
+
+    output = RotePresenter().format_planets_roundup(report, "Test Guild", 50)
+
+    assert "⚠️ B2 Super Battle Droid: R6+: need 2, 4 available" in output

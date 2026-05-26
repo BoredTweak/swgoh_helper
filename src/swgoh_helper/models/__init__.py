@@ -84,6 +84,12 @@ from .rote import (
     BonusZoneReadiness,
     PrereqStatus,
     UnitProgressStatus,
+    BlockingUnit,
+    LowBufferUnit,
+    OperationAnalysis,
+    TerritoryOperationsAnalysis,
+    TerritoryPlatoonData,
+    RotePlatoonRosterData,
 )
 
 # Abilities

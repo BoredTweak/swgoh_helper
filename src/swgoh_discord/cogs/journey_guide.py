@@ -3,7 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 from typing import Optional
 
-from swgoh_helper.app import JourneyGuidePathApp
+from swgoh_helper.app import build_journey_guide_app
 from swgoh_discord.utils import (
     DiscordProgressNotifier,
     log_command,
@@ -51,7 +51,7 @@ class JourneyGuideCog(commands.Cog):
                 return
 
             notifier = DiscordProgressNotifier()
-            app = JourneyGuidePathApp(self.api_key, progress=notifier)
+            app = build_journey_guide_app(self.api_key, progress=notifier)
             output = await run_with_progress(
                 interaction,
                 app.analyze_player,

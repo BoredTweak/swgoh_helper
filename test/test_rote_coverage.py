@@ -366,7 +366,7 @@ def test_load_requirements():
     """Test loading requirements from JSON file."""
     requirements = RoteRequirementsLoader.load()
 
-    assert requirements.version == "1.0"
+    assert requirements.version == "1.1"
     assert len(requirements.requirements) > 0
 
     # Check that we have requirements for all paths
