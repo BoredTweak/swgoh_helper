@@ -8,7 +8,10 @@ from swgoh_helper.app import (
     build_rote_operations_app,
     build_rote_platoon_app,
 )
-from swgoh_helper.models import VALID_ROTE_OUTPUT_FORMATS
+from swgoh_discord.cogs.rote_helpers import (
+    DISCORD_ROTE_OUTPUT_FORMATS,
+    parse_planet_identifiers,
+)
 from swgoh_discord.utils import (
     DiscordProgressNotifier,
     log_command,
@@ -18,29 +21,6 @@ from swgoh_discord.utils import (
     safe_send_message,
     split_message,
 )
-
-DISCORD_ROTE_OUTPUT_FORMATS = tuple(
-    output_format
-    for output_format in VALID_ROTE_OUTPUT_FORMATS
-    if output_format != "limited"
-)
-
-
-def _parse_planet_identifiers(planets: Optional[str]) -> list[str]:
-    """Parse and normalize planet identifiers from Discord command input."""
-    if not planets:
-        return []
-
-    identifiers = [
-        token.strip().upper()
-        for token in planets.replace(";", ",").replace(" ", ",").split(",")
-        if token.strip()
-    ]
-
-    if len(identifiers) > 3:
-        raise ValueError("--planets accepts at most 3 identifiers.")
-
-    return identifiers
 
 
 class RoteCog(commands.Cog):
@@ -93,7 +73,7 @@ class RoteCog(commands.Cog):
                 return
 
             try:
-                planet_identifiers = _parse_planet_identifiers(planets)
+                planet_identifiers = parse_planet_identifiers(planets)
             except ValueError as e:
                 await safe_followup_send(interaction, str(e))
                 return

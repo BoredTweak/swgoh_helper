@@ -2,7 +2,7 @@
 
 import pytest
 
-from swgoh_discord.cogs.rote import (
+from swgoh_discord.cogs.rote_helpers import (
     DISCORD_ROTE_OUTPUT_FORMATS,
     _parse_planet_identifiers,
 )
