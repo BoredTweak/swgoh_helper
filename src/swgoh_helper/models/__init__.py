@@ -200,6 +200,12 @@ __all__ = [
     "BonusZoneReadiness",
     "PrereqStatus",
     "UnitProgressStatus",
+    "BlockingUnit",
+    "LowBufferUnit",
+    "OperationAnalysis",
+    "TerritoryOperationsAnalysis",
+    "TerritoryPlatoonData",
+    "RotePlatoonRosterData",
     # Abilities
     "Ability",
     "AbilitiesResponse",

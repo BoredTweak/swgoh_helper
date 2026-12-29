@@ -1,0 +1,22 @@
+**Farm Recommendations for {{ report.player_name }}**
+Guild: {{ report.guild_name }} ({{ report.guild_member_count }} members)
+
+{% if report.max_phase %}Tiers: 1-{{ report.max_phase }}
+
+{% endif %}**Summary**
+- Total platoon gaps: {{ report.total_gaps }}
+- Units you can help with: {{ report.units_player_can_help }}
+- Units you already qualify for: {{ report.units_player_already_qualifies }}
+
+{% if not report.recommendations %}✅ No farming recommendations - you already cover all guild needs!{% else %}**Priority Farming Targets**
+_Sorted by guild need + your progress (best targets first)_
+
+{% for rec in report.recommendations %}{% if rec.priority_rank <= 3 %}🔴{% elif rec.priority_rank <= 7 %}🟡{% else %}⚪{% endif %} **{{ rec.unit_name }}** → R{{ rec.required_relic }}
+   Your status: {{ rec.status_string }} | Need: {{ rec.progress_summary }}
+   Guild coverage: {% if rec.slots_unfillable > 0 %}❌ {{ rec.guild_owners }}/{{ rec.slots_needed }} ({{ rec.slots_unfillable }} unfilled){% elif rec.guild_density < 0.5 %}⚠️ {{ rec.guild_owners }}/{{ rec.slots_needed }}{% else %}✅ {{ rec.guild_owners }}/{{ rec.slots_needed }}{% endif %}
+   Territories: {{ rec.territories | join(', ') }}
+
+{% endfor %}{% if report.already_qualified %}
+**Already Qualified**
+{{ qualified_preview }}{% if qualified_remaining %} (+{{ qualified_remaining }} more){% endif %}
+{% endif %}{% endif %}

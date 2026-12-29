@@ -1,0 +1,50 @@
+{%- set output = namespace(lines=[header, "", "**Planet Roundup**", "", ""]) -%}
+{%- set _ = output.lines.append("**Combined Planet Requirements**") -%}
+{%- if requirement_groups -%}
+{%- for group in requirement_groups -%}
+{%- set details = namespace(lines=[]) -%}
+{%- for tier in group.requirements -%}
+{%- if tier.is_ship -%}
+{%- set threshold = tier.min_relic ~ "*+" -%}
+{%- else -%}
+{%- set threshold = "R" ~ tier.min_relic ~ "+" -%}
+{%- endif -%}
+{%- if tier.shared_available is not none and tier.shared_available != tier.available -%}
+{%- set detail = threshold ~ ": need " ~ tier.needed ~ ", " ~ tier.available ~ " total (" ~ tier.shared_available ~ " allocatable after higher tiers)" -%}
+{%- else -%}
+{%- set detail = threshold ~ ": need " ~ tier.needed ~ ", " ~ tier.available ~ " available" -%}
+{%- endif -%}
+{%- set _ = details.lines.append(detail) -%}
+{%- endfor -%}
+{%- set _ = output.lines.append(group.status ~ " " ~ group.unit_name ~ ": " ~ (details.lines | join("; "))) -%}
+{%- endfor -%}
+{%- else -%}
+{%- set _ = output.lines.append("No requirements found for selected planets.") -%}
+{%- endif -%}
+{%- set _ = output.lines.append("") -%}
+{%- for planet in planet_statuses -%}
+{%- set planet_tier = territory_tiers.get(planet.territory, "?") | upper -%}
+{%- set planet_prefix = planet_prefixes.get(planet.path, "") -%}
+{%- set _ = output.lines.append("**" ~ planet_prefix ~ planet_tier ~ " " ~ planet.territory ~ "** (R" ~ planet.min_relic ~ ")") -%}
+{%- if planet.all_operations_complete -%}
+{%- set _ = output.lines.append("✅ All " ~ planet.total_operations ~ " operations completable") -%}
+{%- else -%}
+{%- set _ = output.lines.append("⚠️ " ~ planet.complete_operations ~ "/" ~ planet.total_operations ~ " operations completable") -%}
+{%- endif -%}
+{%- for operation in planet.operations -%}
+{%- set status = "✅" if operation.is_complete else "❌" -%}
+{%- set _ = output.lines.append("  " ~ status ~ " Op " ~ operation.operation_num ~ ": " ~ operation.fillable_slots ~ "/" ~ operation.total_slots ~ " slots") -%}
+{%- for blocking in operation.blocking_units -%}
+{%- set _ = output.lines.append("     ❌ " ~ blocking.unit_name ~ ": need " ~ blocking.needed ~ ", have " ~ blocking.available ~ " (short " ~ blocking.shortage ~ ")") -%}
+{%- endfor -%}
+{%- for limited in operation.limited_units -%}
+{%- set players = limited.deployable_players[:3] | join(", ") -%}
+{%- if limited.deployable_players | length > 3 -%}
+{%- set players = players ~ " (+" ~ (limited.deployable_players | length - 3) ~ ")" -%}
+{%- endif -%}
+{%- set _ = output.lines.append("     ⚠️ " ~ limited.unit_name ~ ": limited (buffer " ~ limited.buffer ~ ", players: " ~ players ~ ")") -%}
+{%- endfor -%}
+{%- endfor -%}
+{%- set _ = output.lines.append("") -%}
+{%- endfor -%}
+{{- output.lines | join('\n') -}}

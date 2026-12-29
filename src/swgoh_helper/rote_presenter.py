@@ -3,14 +3,15 @@
 from collections import defaultdict
 from typing import Dict, Optional
 
-from .constants import LIMITED_AVAILABILITY_BASE_THRESHOLD
-from .models import CombatType, RotePath, UnitType
+from .constants import LIMITED_AVAILABILITY_BASE_THRESHOLD, PATH_TO_PLANET_PREFIX
+from .models import RotePath, UnitType
 from .models.rote import BonusZoneReadiness
 from .rote_limited_availability_service import LimitedAvailabilityService
 from .rote_coverage import CoverageAnalyzer, RoteConfig
 from .rote_gap_analyzer import GapAnalyzer
 from .rote_bottleneck_analyzer import BottleneckAnalyzer
 from .services.unit_service import UnitService
+from .template_renderer import render_template
 
 
 class RotePresenter:
@@ -27,34 +28,67 @@ class RotePresenter:
         bonus_readiness: Optional[Dict[str, BonusZoneReadiness]] = None,
     ) -> str:
         """Generate complete formatted output."""
-        lines = [f"**{matrix.guild_name}** ({matrix.member_count} members)"]
+        sections = self._build_result_sections(
+            analyzer,
+            gap_analyzer,
+            bottleneck_analyzer,
+            output_format,
+            requester_ally_code,
+            bonus_readiness,
+        )
+        return self._render_template(
+            "rote_results.md.j2",
+            header=f"**{matrix.guild_name}** ({matrix.member_count} members)",
+            sections=sections,
+        )
+
+    def _build_result_sections(
+        self,
+        analyzer: CoverageAnalyzer,
+        gap_analyzer: GapAnalyzer,
+        bottleneck_analyzer: BottleneckAnalyzer,
+        output_format: str,
+        requester_ally_code: int | None,
+        bonus_readiness: Optional[Dict[str, BonusZoneReadiness]],
+    ) -> list[list[str]]:
+        """Build the selected report sections from analyzer results."""
+        sections = []
 
         if output_format in {"all", "coverage"}:
-            lines.extend(["", "**Coverage**"])
-            lines.extend(self._format_coverage(analyzer, bonus_readiness))
+            sections.append(
+                [
+                    "",
+                    "**Coverage**",
+                    *self._format_coverage(analyzer, bonus_readiness),
+                ]
+            )
 
         if output_format in {"all", "gaps"}:
-            lines.extend(
-                self._format_gaps(gap_analyzer, bottleneck_analyzer, bonus_readiness)
+            sections.append(
+                self._format_gaps(
+                    gap_analyzer, bottleneck_analyzer, bonus_readiness
+                )
             )
 
         if output_format == "owners":
-            lines.extend(self._format_requirement_owners(analyzer))
+            sections.append(self._format_requirement_owners(analyzer))
 
         if output_format == "mine":
-            lines.extend(
+            sections.append(
                 self._format_only_mine_requirements(analyzer, requester_ally_code)
             )
 
         if output_format == "planets":
-            lines.extend(self._format_planet_requirements(analyzer))
+            sections.append(self._format_planet_requirements(analyzer))
 
         if output_format == "limited":
-            lines.extend(
-                self._format_limited_availability_owners(analyzer, bottleneck_analyzer)
+            sections.append(
+                self._format_limited_availability_owners(
+                    analyzer, bottleneck_analyzer
+                )
             )
 
-        return "\n".join(lines)
+        return sections
 
     def _format_limited_availability_owners(
         self,
@@ -102,8 +136,10 @@ class RotePresenter:
             return lines
 
         for (_, territory), requirements in requirements_by_planet:
-            tier = RoteConfig.TERRITORY_TIER.get(territory, "?")
-            lines.append(f"T{tier} {territory}:")
+            lines.append(
+                f"{self._format_planet_identifier(requirements[0].path, territory)} "
+                f"{territory}:"
+            )
 
             aggregated = self._aggregate_requirements_for_planet(analyzer, requirements)
             for item in aggregated:
@@ -225,8 +261,10 @@ class RotePresenter:
             if not matched_lines:
                 continue
 
-            tier = RoteConfig.TERRITORY_TIER.get(territory, "?")
-            territory_lines.append(f"T{tier} {territory}:")
+            territory_lines.append(
+                f"{self._format_planet_identifier(requirements[0].path, territory)} "
+                f"{territory}:"
+            )
             if unique_character_requirement_ids and unique_ship_requirement_ids:
                 territory_lines.append(
                     "You own "
@@ -331,10 +369,11 @@ class RotePresenter:
                 total = data["total_slots"]
                 covered = data["covered_slots"]
                 pct = (covered / total * 100) if total > 0 else 0
-                tier = RoteConfig.TERRITORY_TIER.get(territory, "?")
-
                 status = "✅" if pct == 100 else ("⚠️" if pct >= 80 else "❌")
-                lines.append(f"{status} T{tier} {territory}: {covered}/{total}")
+                lines.append(
+                    f"{status} {self._format_planet_identifier(path, territory)} "
+                    f"{territory}: {covered}/{total}"
+                )
 
                 if bonus_readiness and territory in bonus_readiness:
                     lines.extend(
@@ -370,8 +409,10 @@ class RotePresenter:
                     RoteConfig.TERRITORY_TIER.get(x[0][1], "99"),
                 ),
             ):
-                tier = RoteConfig.TERRITORY_TIER.get(territory, "?")
-                lines.append(f"T{tier} {territory}:")
+                lines.append(
+                    f"{self._format_planet_identifier(path, territory)} "
+                    f"{territory}:"
+                )
 
                 if bonus_readiness and territory in bonus_readiness:
                     lines.extend(
@@ -398,7 +439,9 @@ class RotePresenter:
             lines.extend(["", "**Limited Availability**"])
             for u in sorted(rare_units, key=lambda x: x.owner_count):
                 owners = ", ".join(u.owner_names[:3])
-                territories = self._format_slots_per_territory(u.slots_per_territory)
+                territories = self._format_slots_per_territory(
+                    u.slots_per_territory, gap_analyzer
+                )
                 lines.append(
                     f"- {u.unit_name} R{u.min_relic}: {territories} → {owners}"
                 )
@@ -423,8 +466,10 @@ class RotePresenter:
         territories = self._group_requirements_by_territory(analyzer)
 
         for (path, territory), requirements in territories:
-            tier = RoteConfig.TERRITORY_TIER.get(territory, "?")
-            lines.append(f"T{tier} {territory}:")
+            lines.append(
+                f"{self._format_planet_identifier(path, territory)} "
+                f"{territory}:"
+            )
             for requirement in requirements:
                 lines.append(self._format_requirement_owner_line(requirement, analyzer))
             lines.append("")
@@ -463,82 +508,38 @@ class RotePresenter:
             f"{owners}"
         )
 
-    def _format_slots_per_territory(self, slots_per_territory: dict[str, int]) -> str:
-        """Format slots per territory with tier prefixes for compact display."""
+    def _format_slots_per_territory(
+        self, slots_per_territory: dict[str, int], gap_analyzer: GapAnalyzer
+    ) -> str:
+        """Format slots per territory with planet identifiers for compact display."""
         formatted = []
         for territory, slots in slots_per_territory.items():
-            tier = RoteConfig.TERRITORY_TIER.get(territory, "?")
-            formatted.append(f"T{tier} {territory} ×{slots}")
+            path = next(
+                req.path
+                for req in gap_analyzer.requirements.requirements
+                if req.territory == territory
+            )
+            formatted.append(
+                f"{self._format_planet_identifier(path, territory)} "
+                f"{territory} ×{slots}"
+            )
         return ", ".join(formatted)
+
+    def _format_planet_identifier(self, path: RotePath, territory: str) -> str:
+        """Format a planet's path and phase identifier, such as DS2 or LS3B."""
+        prefix = PATH_TO_PLANET_PREFIX[path]
+        tier = RoteConfig.TERRITORY_TIER.get(territory, "?").upper()
+        return f"{prefix}{tier}"
 
     def format_personal_farm_report(self, report) -> str:
         """Format personalized farming recommendations for a player."""
-        lines = [
-            f"**Farm Recommendations for {report.player_name}**",
-            f"Guild: {report.guild_name} ({report.guild_member_count} members)",
-            "",
-        ]
-
-        if report.max_phase:
-            lines.append(f"Tiers: 1-{report.max_phase}")
-            lines.append("")
-
-        # Summary
-        lines.append("**Summary**")
-        lines.append(f"- Total platoon gaps: {report.total_gaps}")
-        lines.append(f"- Units you can help with: {report.units_player_can_help}")
-        lines.append(
-            f"- Units you already qualify for: {report.units_player_already_qualifies}"
+        qualified = sorted(report.already_qualified)
+        return self._render_template(
+            "rote_farm_report.md.j2",
+            report=report,
+            qualified_preview=", ".join(qualified[:10]),
+            qualified_remaining=max(0, len(qualified) - 10),
         )
-        lines.append("")
-
-        if not report.recommendations:
-            lines.append(
-                "✅ No farming recommendations - you already cover all guild needs!"
-            )
-            return "\n".join(lines)
-
-        # Priority recommendations
-        lines.append("**Priority Farming Targets**")
-        lines.append("_Sorted by guild need + your progress (best targets first)_")
-        lines.append("")
-
-        for rec in report.recommendations:
-            # Priority indicator
-            if rec.priority_rank <= 3:
-                priority = "🔴"  # Top 3 = highest priority
-            elif rec.priority_rank <= 7:
-                priority = "🟡"  # 4-7 = medium priority
-            else:
-                priority = "⚪"  # 8+ = lower priority
-
-            # Guild need indicator
-            if rec.slots_unfillable > 0:
-                need_str = f"❌ {rec.guild_owners}/{rec.slots_needed} ({rec.slots_unfillable} unfilled)"
-            elif rec.guild_density < 0.5:
-                need_str = f"⚠️ {rec.guild_owners}/{rec.slots_needed}"
-            else:
-                need_str = f"✅ {rec.guild_owners}/{rec.slots_needed}"
-
-            lines.append(f"{priority} **{rec.unit_name}** → R{rec.required_relic}")
-            lines.append(
-                f"   Your status: {rec.status_string} | Need: {rec.progress_summary}"
-            )
-            lines.append(f"   Guild coverage: {need_str}")
-            lines.append(f"   Territories: {', '.join(rec.territories)}")
-            lines.append("")
-
-        # Already qualified section (collapsed)
-        if report.already_qualified:
-            lines.append("")
-            lines.append("**Already Qualified**")
-            # Group by first letter for readability
-            qualified_str = ", ".join(sorted(report.already_qualified)[:10])
-            if len(report.already_qualified) > 10:
-                qualified_str += f" (+{len(report.already_qualified) - 10} more)"
-            lines.append(qualified_str)
-
-        return "\n".join(lines)
 
     def format_planets_roundup(
         self,
@@ -547,30 +548,23 @@ class RotePresenter:
         member_count: int,
     ) -> str:
         """Format multi-planet roundup analysis for single-round completion."""
-        lines = [
-            f"**{guild_name}** ({member_count} members)",
-            "",
-            "**Planet Roundup**",
-            "",
-        ]
+        return self._render_template(
+            "rote_planets_roundup.md.j2",
+            header=f"**{guild_name}** ({member_count} members)",
+            requirement_groups=self._build_roundup_requirement_groups(report),
+            planet_statuses=report.planet_statuses,
+            territory_tiers=RoteConfig.TERRITORY_TIER,
+            planet_prefixes={
+                path.value: prefix for path, prefix in PATH_TO_PLANET_PREFIX.items()
+            },
+        )
 
-        lines.append("")
-        lines.extend(self._format_roundup_aggregate_requirements(report))
+    def _render_template(self, template_name: str, **context) -> str:
+        """Render a packaged Markdown template with report data."""
+        return render_template(template_name, **context)
 
-        for planet_status in report.planet_statuses:
-            lines.extend(self._format_roundup_planet_status(planet_status))
-
-        return "\n".join(lines)
-
-    def _format_roundup_aggregate_requirements(self, report) -> list[str]:
-        lines = ["**Combined Planet Requirements**"]
-        if not report.aggregated_requirements:
-            lines.append("No requirements found for selected planets.")
-            lines.append("")
-            return lines
-
+    def _build_roundup_requirement_groups(self, report) -> list[dict]:
         operation_limited_names = self._collect_roundup_limited_unit_names(report)
-
         grouped: dict[str, list] = defaultdict(list)
         for req in report.aggregated_requirements:
             grouped[req.unit_id].append(req)
@@ -579,6 +573,7 @@ class RotePresenter:
             grouped.values(),
             key=lambda reqs: min(r.can_fill for r in reqs),
         )
+        result = []
         for requirements in grouped_requirements:
             primary = requirements[0]
             ordered_tiers = sorted(
@@ -602,14 +597,14 @@ class RotePresenter:
                 status = "⚠️"
             else:
                 status = "✅"
-
-            tier_details = "; ".join(
-                self._format_roundup_tier_detail(req) for req in ordered_tiers
+            result.append(
+                {
+                    "status": status,
+                    "unit_name": primary.unit_name,
+                    "requirements": ordered_tiers,
+                }
             )
-            lines.append(f"{status} {primary.unit_name}: {tier_details}")
-
-        lines.append("")
-        return lines
+        return result
 
     def _collect_roundup_limited_unit_names(self, report) -> set[str]:
         names: set[str] = set()
@@ -618,52 +613,3 @@ class RotePresenter:
                 for limited in operation.limited_units:
                     names.add(limited.unit_name)
         return names
-
-    def _format_roundup_tier_detail(self, req) -> str:
-        threshold = f"{req.min_relic}*+" if req.is_ship else f"R{req.min_relic}+"
-        if req.shared_available is not None and req.shared_available != req.available:
-            return (
-                f"{threshold}: need {req.needed}, {req.available} total "
-                f"({req.shared_available} allocatable after higher tiers)"
-            )
-        return f"{threshold}: need {req.needed}, {req.available} available"
-
-    def _format_roundup_planet_status(self, planet_status) -> list[str]:
-        lines = [
-            f"**T{self._get_tier_for_planet(planet_status.territory)} {planet_status.territory}** (R{planet_status.min_relic})"
-        ]
-        if planet_status.all_operations_complete:
-            lines.append(
-                f"✅ All {planet_status.total_operations} operations completable"
-            )
-        else:
-            lines.append(
-                f"⚠️ {planet_status.complete_operations}/{planet_status.total_operations} operations completable"
-            )
-
-        for op in planet_status.operations:
-            lines.extend(self._format_roundup_operation(op))
-        lines.append("")
-        return lines
-
-    def _format_roundup_operation(self, operation) -> list[str]:
-        status = "✅" if operation.is_complete else "❌"
-        lines = [
-            f"  {status} Op {operation.operation_num}: {operation.fillable_slots}/{operation.total_slots} slots"
-        ]
-        for blocking in operation.blocking_units:
-            lines.append(
-                f"     ❌ {blocking.unit_name}: need {blocking.needed}, have {blocking.available} (short {blocking.shortage})"
-            )
-        for limited in operation.limited_units:
-            deployer_preview = ", ".join(limited.deployable_players[:3])
-            if len(limited.deployable_players) > 3:
-                deployer_preview += f" (+{len(limited.deployable_players) - 3})"
-            lines.append(
-                f"     ⚠️ {limited.unit_name}: limited (buffer {limited.buffer}, players: {deployer_preview})"
-            )
-        return lines
-
-    def _get_tier_for_planet(self, territory: str) -> str:
-        """Get tier number for a territory."""
-        return RoteConfig.TERRITORY_TIER.get(territory, "?")

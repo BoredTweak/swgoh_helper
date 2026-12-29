@@ -10,7 +10,6 @@ from .progress import ProgressNotifier
 from .kyrotech_analyzer import (
     KyrotechAnalyzer,
     RosterAnalyzer,
-    KYROTECH_SALVAGE_IDS,
 )
 from .results_presenter import ResultsPresenter
 from .rote_coverage import (
@@ -64,13 +63,6 @@ class KyrotechAnalysisApp:
         self._kyrotech_analyzer_factory = kyrotech_analyzer_factory or KyrotechAnalyzer
         self._roster_analyzer_factory = roster_analyzer_factory or RosterAnalyzer
 
-    def _get_unit_service(self) -> UnitService:
-        service = getattr(self, "unit_service", None)
-        if service is None:
-            service = UnitService()
-            self.unit_service = service
-        return service
-
     def _build_roster_analyzer(self, gear_data: object) -> RosterAnalyzer:
         kyrotech_factory = getattr(
             self,
@@ -107,7 +99,8 @@ class KyrotechAnalysisApp:
             self.progress.update("Preparing kyrotech analyzers...")
             roster_analyzer = self._build_roster_analyzer(gear_data)
 
-            units_by_id = self._get_unit_service().build_units_lookup(units_data.data)
+            units_by_id = getattr(self, "unit_service", None) or UnitService()
+            units_by_id = units_by_id.build_units_lookup(units_data.data)
             self.progress.update("Analyzing all characters for totals...")
             all_results = roster_analyzer.analyze_all_characters(
                 player_data.units, units_by_id, exclude_era_units=True
@@ -170,7 +163,8 @@ class KyrotechAnalysisApp:
             self.progress.update("Preparing faction kyrotech analyzer...")
             roster_analyzer = self._build_roster_analyzer(gear_data)
 
-            units_by_id = self._get_unit_service().build_units_lookup(units_data.data)
+            units_by_id = getattr(self, "unit_service", None) or UnitService()
+            units_by_id = units_by_id.build_units_lookup(units_data.data)
             self.progress.update(
                 f"Analyzing {faction} characters (include_unowned={include_unowned})..."
             )
@@ -185,12 +179,9 @@ class KyrotechAnalysisApp:
 
             if results:
                 self.progress.update("Formatting faction kyrotech report...")
-                return self._format_all_faction_kyrotech_results(
-                    faction,
-                    results,
-                    verbose=verbose,
-                    show_unowned=include_unowned,
-                )
+                selected = results if include_unowned else [r for r in results if r.is_owned]
+                report = self.presenter.format_all_results(selected, verbose=verbose)
+                return f"\n{faction} Characters by Kyrotech Needs\n{'=' * 60}\n{report}"
             else:
                 self.progress.update("No faction kyrotech needs found.")
                 return f"\nNo {faction} characters found that need kyrotech."
@@ -221,71 +212,6 @@ class KyrotechAnalysisApp:
     def _handle_general_error(self, error: Exception) -> None:
         """Handle general application errors."""
         raise AppExecutionError(f"Error: {error}") from error
-
-    def _format_kyrotech_needs(self, kyrotech_needs: dict[str, int]) -> list[str]:
-        lines: list[str] = []
-        for salvage_id, count in kyrotech_needs.items():
-            salvage_name = KYROTECH_SALVAGE_IDS.get(salvage_id, salvage_id)
-            lines.append(f"  - {salvage_name}: {count}")
-        return lines
-
-    def _format_all_faction_kyrotech_results(
-        self,
-        faction: str,
-        results,
-        verbose: bool = False,
-        show_unowned: bool = True,
-    ) -> str:
-        owned = [r for r in results if r.is_owned]
-        unowned = [r for r in results if not r.is_owned]
-
-        display_source = results if show_unowned else owned
-        displayed = display_source if verbose else display_source[:10]
-        shown_ids = {r.base_id for r in displayed}
-        displayed_owned = [r for r in owned if r.base_id in shown_ids]
-        displayed_unowned = (
-            [r for r in unowned if r.base_id in shown_ids] if show_unowned else []
-        )
-
-        lines = [
-            "",
-            f"{'='*60}",
-            f"{faction} Characters by Kyrotech Needs",
-            f"{'='*60}",
-        ]
-
-        if displayed_owned:
-            lines.append("\n--- OWNED CHARACTERS ---")
-            for result in displayed_owned:
-                lines.append(
-                    f"{result.name} (G{result.gear_level}): {result.total_kyrotech} total"
-                )
-                lines.extend(self._format_kyrotech_needs(result.kyrotech_needs))
-
-        if displayed_unowned:
-            lines.append("\n--- NOT OWNED (Full G1-G13) ---")
-            for result in displayed_unowned:
-                lines.append(f"{result.name}: {result.total_kyrotech} total")
-                lines.extend(self._format_kyrotech_needs(result.kyrotech_needs))
-
-        owned_total = sum(r.total_kyrotech for r in owned)
-        unowned_total = sum(r.total_kyrotech for r in unowned)
-        overall_total = owned_total + unowned_total
-
-        lines.append(f"\n{'='*60}")
-        lines.append(f"Total owned characters needing kyros: {len(owned)}")
-        lines.append(f"Total unowned characters needing kyros: {len(unowned)}")
-        lines.append(
-            f"Total kyrotech salvage needed for owned characters: {owned_total}"
-        )
-        lines.append(
-            f"Total kyrotech salvage needed for unowned characters: {unowned_total}"
-        )
-        lines.append(f"Total kyrotech salvage needed overall: {overall_total}")
-        lines.append(f"{'='*60}")
-
-        return "\n".join(lines).rstrip()
-
 
 class RotePlatoonApp:
     """Application for analyzing Rise of the Empire Territory Battle platoon requirements."""
@@ -738,9 +664,7 @@ def build_kyrotech_app(
     progress: Optional[ProgressNotifier] = None,
 ) -> KyrotechAnalysisApp:
     """Composition root for Kyrotech app dependencies."""
-    if progress is None:
-        return KyrotechAnalysisApp(api_key)
-    return KyrotechAnalysisApp(api_key, progress)
+    return KyrotechAnalysisApp(api_key) if progress is None else KyrotechAnalysisApp(api_key, progress)
 
 
 def build_rote_platoon_app(
@@ -748,9 +672,7 @@ def build_rote_platoon_app(
     progress: Optional[ProgressNotifier] = None,
 ) -> RotePlatoonApp:
     """Composition root for ROTE platoon app dependencies."""
-    if progress is None:
-        return RotePlatoonApp(api_key)
-    return RotePlatoonApp(api_key, progress)
+    return RotePlatoonApp(api_key) if progress is None else RotePlatoonApp(api_key, progress)
 
 
 def build_rote_farm_app(
@@ -758,9 +680,7 @@ def build_rote_farm_app(
     progress: Optional[ProgressNotifier] = None,
 ) -> RoteFarmAdvisorApp:
     """Composition root for ROTE farm advisor app dependencies."""
-    if progress is None:
-        return RoteFarmAdvisorApp(api_key)
-    return RoteFarmAdvisorApp(api_key, progress)
+    return RoteFarmAdvisorApp(api_key) if progress is None else RoteFarmAdvisorApp(api_key, progress)
 
 
 def build_rote_operations_app(
@@ -768,9 +688,7 @@ def build_rote_operations_app(
     progress: Optional[ProgressNotifier] = None,
 ) -> RotePlatoonOptimizerApp:
     """Composition root for ROTE operations app dependencies."""
-    if progress is None:
-        return RotePlatoonOptimizerApp(api_key)
-    return RotePlatoonOptimizerApp(api_key, progress)
+    return RotePlatoonOptimizerApp(api_key) if progress is None else RotePlatoonOptimizerApp(api_key, progress)
 
 
 def build_journey_guide_app(
@@ -778,104 +696,24 @@ def build_journey_guide_app(
     progress: Optional[ProgressNotifier] = None,
 ) -> JourneyGuidePathApp:
     """Composition root for Journey Guide app dependencies."""
-    if progress is None:
-        return JourneyGuidePathApp(api_key)
-    return JourneyGuidePathApp(api_key, progress)
+    return JourneyGuidePathApp(api_key) if progress is None else JourneyGuidePathApp(api_key, progress)
 
 
 def print_usage():
     """Print usage information."""
-    print("Usage: python app.py <command> [arguments]")
-    print()
-    print("Commands:")
     print(
-        "  kyrotech <ally_code>      Analyze a player's roster for kyrotech requirements"
+        """Usage: python app.py <command> [arguments]
+
+Commands:
+  kyrotech <ally_code> [--faction FACTION] [--include-unowned] [--verbose]
+  rote_platoon <ally_code> [--max-phase N] [--refresh] [--output-format FORMAT]
+                   [--planets DS1,N1,LS1] [--ignore-players PLAYER1,PLAYER2]
+  rote_limited <ally_code> [--max-phase N] [--refresh]
+  rote_farm <ally_code> [--max-phase N] [--max-recommendations N] [--include-unowned]
+  rote_operations <ally_code> [--max-phase N] [--refresh]
+  journey_guide|journey-guide <ally_code> [--target TARGET] [--top N] [--owned-only]
+  gl_path|gl-path <ally_code> [--target TARGET] [--top N] [--owned-only]"""
     )
-    print(
-        "                            --verbose: Show all matching characters (default top 10)"
-    )
-    print(
-        "  rote_platoon <ally_code> [--max-phase N] [--refresh] [--output-format FORMAT] [--planets DS#,LS#,N#] [--ignore-players PLAYER1,PLAYER2,...]"
-    )
-    print("                            Analyze guild for RotE platoon requirements")
-    print("                            --max-phase: Limit analysis to phases up to N")
-    print("                                         (e.g., 4, 3b, 5)")
-    print(
-        "                            --output-format: all|coverage|gaps|owners|mine|planets|limited"
-    )
-    print("                                             (default: gaps)")
-    print(
-        "                            --planets: Optional list (max 3) of planet identifiers"
-    )
-    print("                                       (e.g., DS1,N1,LS1 or LS3B for bonus)")
-    print(
-        "                            --refresh:   Force fresh data from API (ignore cache)"
-    )
-    print(
-        "                            --ignore-players: Exclude players by name or ally code"
-    )
-    print()
-    print(
-        "  rote_limited <ally_code> [--max-phase N] [--refresh] [--ignore-players PLAYER1,PLAYER2,...]"
-    )
-    print(
-        "                            List members with count of limited-availability character requirements"
-    )
-    print()
-    print(
-        "  rote_farm <ally_code> [--max-phase N] [--max-recommendations N] [--include-unowned]"
-    )
-    print(
-        "                            Personal farm recommendations based on guild needs"
-    )
-    print("                            --max-phase: Limit analysis to phases up to N")
-    print(
-        "                            --max-recommendations: Max units to recommend (default 15)"
-    )
-    print("                            --include-unowned: Include units you don't own")
-    print()
-    print(
-        "  journey_guide|journey-guide <ally_code> [--target TARGET_NAME] [--top N] [--owned-only]"
-    )
-    print("                            Rank Journey Guide unlock paths for one player")
-    print(
-        "                            --target: Limit analysis to one target by name match"
-    )
-    print(
-        "                            --top: Number of ranked paths to show (default: 3)"
-    )
-    print("                            --owned-only: Deprioritize unowned units")
-    print()
-    print(
-        "  gl_path|gl-path <ally_code> [--target TARGET_NAME] [--top N] [--owned-only]"
-    )
-    print(
-        "                            Rank Galactic Legend paths from Journey Guide data"
-    )
-    print(
-        "                            --target: Limit analysis to one GL by name match"
-    )
-    print(
-        "                            --top: Number of ranked paths to show (default: 3)"
-    )
-    print("                            --owned-only: Deprioritize unowned units")
-    print()
-    print("Examples:")
-    print("  python app.py kyrotech 123-456-789")
-    print("  python app.py rote_platoon 123-456-789")
-    print("  python app.py rote_platoon 123-456-789 --max-phase 4")
-    print(
-        "  python app.py rote_platoon 123-456-789 --output-format planets --planets DS1,N1,LS1"
-    )
-    print(
-        "  python app.py rote_platoon 123-456-789 --output-format planets --planets LS3B"
-    )
-    print("  python app.py rote_platoon 123-456-789 --refresh")
-    print("  python app.py rote_farm 123-456-789 --max-phase 4")
-    print("  python app.py journey-guide 123-456-789 --top 5")
-    print('  python app.py journey-guide 123-456-789 --target "Jedi Master Kenobi"')
-    print("  python app.py gl-path 123-456-789 --top 5")
-    print('  python app.py gl-path 123-456-789 --target "Jedi Master Kenobi"')
 
 
 def run_kyrotech():
