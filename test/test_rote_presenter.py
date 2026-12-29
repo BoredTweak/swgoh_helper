@@ -3,6 +3,8 @@
 from swgoh_helper.models import CombatType
 from swgoh_helper.models.rote import (
     CoverageMatrix,
+    PersonalFarmRecommendation,
+    PersonalFarmReport,
     PlayerUnitInfo,
     RotePath,
     SimpleRoteRequirements,
@@ -16,6 +18,7 @@ from swgoh_helper.rote_gap_analyzer import GapAnalyzer
 from swgoh_helper.rote_presenter import RotePresenter
 from swgoh_helper.rote_roundup_analyzer import (
     RoundupAggregateRequirement,
+    RoundupBlockingUnit,
     RoundupLimitedUnit,
     RoundupOperationStatus,
     RoundupPlanetStatus,
@@ -101,7 +104,7 @@ def test_output_format_owners_groups_requirements_by_territory():
     )
 
     assert "**Requirement Owners**" in output
-    assert "T1 Mustafar:" in output
+    assert "DS1 Mustafar:" in output
     assert "- Darth Vader R7 x2: Alpha, Beta" in output
     assert "- Grand Admiral Thrawn R5: (none)" in output
 
@@ -260,7 +263,7 @@ def test_output_format_gaps_includes_noncritical_unfillable_gaps():
         output_format="gaps",
     )
 
-    assert "T3 Dathomir:" in output
+    assert "DS3 Dathomir:" in output
     assert "- Mother Talzin R7: 4/5 (Alpha, Beta, Gamma, Delta)" in output
 
 
@@ -389,7 +392,7 @@ def test_output_format_mine_groups_requester_coverage_by_territory():
     )
 
     assert "**Your Planet Coverage**" in output
-    assert "T1 Mustafar:" in output
+    assert "DS1 Mustafar:" in output
     assert "You own **2/2** at the required levels." in output
     assert "- Darth Vader R7" in output
     assert "- Grand Admiral Thrawn R5" in output
@@ -960,6 +963,14 @@ def test_output_format_planets_lists_unit_counts_by_planet():
                 count=1,
             ),
             UnitRequirement(
+                unit_id="JEDIKNIGHTREVAN",
+                unit_name="Jedi Knight Revan",
+                min_relic=5,
+                path=RotePath.NEUTRAL,
+                territory="Corellia",
+                count=1,
+            ),
+            UnitRequirement(
                 unit_id="CAPITALCHIMAERA",
                 unit_name="Chimaera",
                 min_relic=7,
@@ -1025,8 +1036,9 @@ def test_output_format_planets_lists_unit_counts_by_planet():
     )
 
     assert "**Planet Requirements**" in output
-    assert "T1 Mustafar:" in output
-    assert "T1 Coruscant:" in output
+    assert "DS1 Mustafar:" in output
+    assert "LS1 Coruscant:" in output
+    assert "N1 Corellia:" in output
     assert "- Jedi Knight Revan R5: need 2, guild has 2" in output
     assert "- Jedi Knight Revan R5: need 1, guild has 2" in output
     assert "- Chimaera 7*: need 1, guild has 1" in output
@@ -1200,3 +1212,133 @@ def test_planets_roundup_marks_operation_limited_units_as_warning():
     output = RotePresenter().format_planets_roundup(report, "Test Guild", 50)
 
     assert "⚠️ B2 Super Battle Droid: R6+: need 2, 4 available" in output
+
+
+def test_planets_roundup_template_renders_ship_thresholds_and_operation_details():
+    report = RoundupReport(
+        selected_planets=["DS4"],
+        planet_statuses=[
+            RoundupPlanetStatus(
+                territory="Haven-class Medical Station",
+                path="dark_side",
+                phase=4,
+                is_bonus=False,
+                min_relic=8,
+                operations=[
+                    RoundupOperationStatus(
+                        territory="Haven-class Medical Station",
+                        operation_num=4,
+                        total_slots=15,
+                        fillable_slots=13,
+                        blocking_units=[
+                            RoundupBlockingUnit(
+                                unit_name="Director Krennic",
+                                needed=1,
+                                available=0,
+                            )
+                        ],
+                        limited_units=[
+                            RoundupLimitedUnit(
+                                unit_name="Darth Vader",
+                                needed=1,
+                                available=3,
+                                deployable_players=[
+                                    "Player A",
+                                    "Player B",
+                                    "Player C",
+                                    "Player D",
+                                ],
+                            )
+                        ],
+                    )
+                ],
+            )
+        ],
+        aggregated_requirements=[
+            RoundupAggregateRequirement(
+                unit_id="TEST_SHIP",
+                unit_name="Test Ship",
+                min_relic=8,
+                is_ship=True,
+                needed=2,
+                available=1,
+            )
+        ],
+    )
+
+    output = RotePresenter().format_planets_roundup(report, "Test Guild", 50)
+
+    assert "❌ Test Ship: 8*+: need 2, 1 available" in output
+    assert "**DS4 Haven-class Medical Station** (R8)" in output
+    assert "⚠️ 0/1 operations completable" in output
+    assert "  ❌ Op 4: 13/15 slots" in output
+    assert "     ❌ Director Krennic: need 1, have 0 (short 1)" in output
+    assert (
+        "     ⚠️ Darth Vader: limited (buffer 2, players: "
+        "Player A, Player B, Player C (+1))"
+    ) in output
+
+
+def test_personal_farm_report_template_renders_recommendations_and_qualified_units():
+    report = PersonalFarmReport(
+        player_name="Alpha",
+        ally_code=111111111,
+        guild_name="Test Guild",
+        guild_member_count=20,
+        max_phase="3",
+        total_gaps=4,
+        units_player_can_help=1,
+        units_player_already_qualifies=11,
+        recommendations=[
+            PersonalFarmRecommendation(
+                unit_id="VADER",
+                unit_name="Darth Vader",
+                required_relic=7,
+                territories=["Mustafar"],
+                current_relic=5,
+                gear_level=13,
+                rarity=7,
+                has_unit=True,
+                relic_gap=2,
+                gear_gap=0,
+                star_gap=0,
+                distance_score=0.5,
+                guild_owners=1,
+                slots_needed=2,
+                slots_unfillable=1,
+                guild_density=0.5,
+                need_score=1.0,
+                priority_score=1.0,
+                priority_rank=1,
+            )
+        ],
+        already_qualified=[f"Unit {i:02}" for i in range(11)],
+    )
+
+    output = RotePresenter().format_personal_farm_report(report)
+
+    assert "**Farm Recommendations for Alpha**" in output
+    assert "Tiers: 1-3" in output
+    assert "🔴 **Darth Vader** → R7" in output
+    assert "❌ 1/2 (1 unfilled)" in output
+    assert "Unit 00, Unit 01" in output
+    assert "(+1 more)" in output
+
+
+def test_personal_farm_report_template_handles_empty_recommendations():
+    report = PersonalFarmReport(
+        player_name="Alpha",
+        ally_code=111111111,
+        guild_name="Test Guild",
+        guild_member_count=20,
+        total_gaps=0,
+        units_player_can_help=0,
+        units_player_already_qualifies=0,
+        recommendations=[],
+        already_qualified=["Darth Vader"],
+    )
+
+    output = RotePresenter().format_personal_farm_report(report)
+
+    assert "✅ No farming recommendations - you already cover all guild needs!" in output
+    assert "**Already Qualified**" not in output

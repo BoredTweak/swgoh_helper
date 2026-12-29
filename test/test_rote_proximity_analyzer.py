@@ -12,7 +12,7 @@ from swgoh_helper.rote_coverage import (
     UnitCoverage,
     PlayerUnitInfo,
 )
-from swgoh_helper.rote_models import (
+from swgoh_helper.models.rote import (
     RotePath,
     SimpleRoteRequirements,
     UnitRequirement,

@@ -22,6 +22,7 @@ from .models.rote import (
 )
 from .rote_limited_availability_service import LimitedAvailabilityService
 from .services.unit_service import UnitService
+from .template_renderer import render_template
 
 
 def load_platoon_roster_data(path: Optional[Path] = None) -> RotePlatoonRosterData:
@@ -203,8 +204,8 @@ def format_operations_report(
         total_ops += total
         total_gp += ta.max_gp
 
-    lines.append(f"\n**Summary**")
+    lines.append("\n**Summary**")
     lines.append(f"  Completable operations: {total_completable}/{total_ops}")
     lines.append(f"  Estimated GP from completed ops: {total_gp / 1_000_000:.0f}M")
 
-    return "\n".join(lines)
+    return render_template("rote_operations_report.md.j2", lines=lines)

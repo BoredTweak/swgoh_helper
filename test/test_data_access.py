@@ -2,6 +2,7 @@
 Unit tests for the SWGOH.gg data access layer.
 """
 
+import json
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -197,6 +198,22 @@ class TestPlayersRepository:
 
         assert repo.get_cache_key("123-456-789") == "player_123456789"
         assert repo.get_cache_key("123456789") == "player_123456789"
+
+    def test_get_player_accepts_cached_player_without_guild(self):
+        """Test cached responses for players whose guild fields are null."""
+        cache_file = Path(__file__).parents[1] / "data" / "player_373898696.json"
+        cached_response = json.loads(cache_file.read_text(encoding="utf-8"))["data"]
+        cached_response["data"]["guild_id"] = None
+        cached_response["data"]["guild_name"] = None
+        cached_response["data"]["guild_url"] = None
+        client = Mock()
+        client.fetch_with_cache.return_value = cached_response
+
+        player = PlayersRepository(client).get_player("373898696", silent=True)
+
+        assert player.data.guild_id is None
+        assert player.data.guild_name is None
+        assert player.data.guild_url is None
 
     def test_partition_by_cache_status(self):
         """Test partitioning ally codes by cache status."""

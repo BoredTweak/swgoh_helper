@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections import defaultdict
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 from pydantic import BaseModel, Field, computed_field
 

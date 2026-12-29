@@ -190,9 +190,9 @@ class PlayerData(BaseModel):
     division_image: str
     portrait_image: str
     title: str
-    guild_id: str
-    guild_name: str
-    guild_url: str
+    guild_id: Optional[str]
+    guild_name: Optional[str]
+    guild_url: Optional[str]
 
 
 class PlayerResponse(BaseModel):

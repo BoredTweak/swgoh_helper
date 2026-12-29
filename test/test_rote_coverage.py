@@ -11,7 +11,7 @@ from swgoh_helper.rote_coverage import (
     CoverageAnalyzer,
     filter_requirements_by_planet_identifiers,
 )
-from swgoh_helper.rote_models import RotePath, UnitRequirement
+from swgoh_helper.models.rote import RotePath, UnitRequirement
 from swgoh_helper.models import (
     Unit,
     UnitsResponse,
@@ -391,7 +391,7 @@ def test_coverage_analyzer_basic(mock_units_response, mock_player_roster):
     )
 
     # Create a simple requirement
-    from swgoh_helper.rote_models import SimpleRoteRequirements
+    from swgoh_helper.models.rote import SimpleRoteRequirements
 
     requirements = SimpleRoteRequirements(
         version="1.0",
