@@ -2,13 +2,13 @@
 
 from typing import List
 
-from .constants import LIMITED_AVAILABILITY_BASE_THRESHOLD
-from .models.rote import (
+from ...constants import LIMITED_AVAILABILITY_BASE_THRESHOLD
+from ...models.rote import (
     SimpleRoteRequirements,
     CoverageMatrix,
     UnicornUnit,
 )
-from .rote_limited_availability_service import LimitedAvailabilityService
+from .limited_availability_service import LimitedAvailabilityService
 
 
 class BottleneckAnalyzer:

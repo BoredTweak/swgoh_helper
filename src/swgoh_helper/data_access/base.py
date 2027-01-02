@@ -12,8 +12,8 @@ from typing import Any, Callable, Dict, Optional, TypeVar
 
 import requests
 
-from ..cache_manager import CacheManager
-from ..progress import ProgressNotifier
+from ..services.cache_manager import CacheManager
+from ..services.progress import ProgressNotifier
 
 
 T = TypeVar("T")

@@ -9,8 +9,8 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .constants import MAX_PLAYERS_PER_UNIT, RELIC_STAR_REQUIREMENTS
-from .models.rote import (
+from ...constants import MAX_PLAYERS_PER_UNIT, RELIC_STAR_REQUIREMENTS
+from ...models.rote import (
     SimpleRoteRequirements,
     CoverageMatrix,
     PlayerUnitInfo,
@@ -21,8 +21,8 @@ from .models.rote import (
     UnitRecommendation,
     TerritoryRecommendation,
 )
-from .rote_gap_analyzer import GapAnalyzer
-from .progress_scorer import ProgressScorer
+from .gap_analyzer import GapAnalyzer
+from ..progress_scorer import ProgressScorer
 
 
 def load_relic_costs(data_path: Optional[Path] = None) -> Dict[int, float]:

@@ -5,18 +5,18 @@ Service layer for analyzing kyrotech gear requirements in SWGOH.
 from typing import Dict, List, Optional, Tuple
 from collections import defaultdict
 
-from .constants import (
+from ..constants import (
     KYROTECH_SALVAGE_IDS,
     MAX_GEAR_TIER,
 )
-from .models import (
+from ..models import (
     CharacterKyrotechResult,
     GearPiece,
     GearTier,
     PlayerUnit,
     Unit,
 )
-from .services.unit_service import UnitService
+from ..services.unit_service import UnitService
 
 
 class KyrotechAnalyzer:

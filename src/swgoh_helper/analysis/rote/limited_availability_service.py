@@ -3,9 +3,9 @@
 from collections import defaultdict
 from typing import Dict, List, Tuple
 
-from .constants import LIMITED_AVAILABILITY_BASE_THRESHOLD
-from .models.rote import CoverageMatrix, SimpleRoteRequirements
-from .services.unit_service import UnitService
+from ...constants import LIMITED_AVAILABILITY_BASE_THRESHOLD
+from ...models.rote import CoverageMatrix, SimpleRoteRequirements
+from ...services.unit_service import UnitService
 
 LimitedTarget = Tuple[str, str, int, Dict[str, int], int, List[str], int, int]
 

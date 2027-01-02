@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from swgoh_helper.rote_bonus_readiness import (
+from swgoh_helper.analysis.rote.bonus_readiness import (
     BonusReadinessAnalyzer,
     UnlockRequirementsSource,
 )

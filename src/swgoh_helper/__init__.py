@@ -31,7 +31,7 @@ from .data_access import (
     UnitsRepository,
 )
 
-from .rote_proximity_analyzer import (
+from .analysis.rote.proximity_analyzer import (
     ProximityAnalyzer,
     ProgressStage,
     PlayerProgress,

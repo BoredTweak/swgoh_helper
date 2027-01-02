@@ -7,8 +7,8 @@ through a cohesive, OOP-compliant interface.
 
 from typing import Dict, List, Optional
 
-from ..cache_manager import CacheManager
-from ..progress import ProgressNotifier
+from ..services.cache_manager import CacheManager
+from ..services.progress import ProgressNotifier
 from ..models import (
     Ability,
     AbilitiesResponse,

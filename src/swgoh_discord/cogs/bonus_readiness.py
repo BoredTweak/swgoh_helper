@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from swgoh_helper.rote_bonus_readiness import BonusReadinessApp
+from swgoh_helper.analysis.rote.bonus_readiness import BonusReadinessApp
 from swgoh_discord.utils import (
     DiscordProgressNotifier,
     log_command,

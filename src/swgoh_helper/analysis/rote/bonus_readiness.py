@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-from swgoh_helper.constants import (
+from ...constants import (
     GEAR_WEIGHT,
     JOURNEY_GUIDE_REQUIREMENTS_FILENAME,
     MANDALORE_THRESHOLD,
@@ -23,7 +23,7 @@ from swgoh_helper.constants import (
     STAR_WEIGHT,
     ZEFFO_THRESHOLD,
 )
-from swgoh_helper.models import (
+from ...models import (
     AllExprV2,
     AnyExprV2,
     AtLeastExprV2,
@@ -36,14 +36,14 @@ from swgoh_helper.models import (
     UnitExprV2,
     UnitRuleV2,
 )
-from swgoh_helper.models.rote import (
+from ...models.rote import (
     BonusZoneReadiness,
     PlayerDistance,
     PrereqStatus,
     UnitProgressStatus,
 )
-from swgoh_helper.progress import ProgressNotifier
-from swgoh_helper.progress_scorer import ProgressScorer
+from ...services.progress import ProgressNotifier
+from ..progress_scorer import ProgressScorer
 
 CLOSE_DISTANCE_THRESHOLD = 8.0
 UnitLookup = Dict[str, UnitData]

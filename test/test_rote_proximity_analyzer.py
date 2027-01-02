@@ -2,12 +2,12 @@
 
 import pytest
 
-from swgoh_helper.rote_proximity_analyzer import (
+from swgoh_helper.analysis.rote.proximity_analyzer import (
     ProximityAnalyzer,
     ProgressStage,
     PlayerProgress,
 )
-from swgoh_helper.rote_coverage import (
+from swgoh_helper.analysis.rote.coverage import (
     CoverageMatrix,
     UnitCoverage,
     PlayerUnitInfo,

@@ -192,6 +192,16 @@ Notes:
 - `gl-path` uses the same Journey Guide engine and data file (`data/journey_guide_requirements.json`).
 - It applies a `kind = galactic_legend` filter before ranking paths.
 
+### Guild R10 STAP Distance
+
+List every member of a player's guild, ordered by their weighted distance to R10 STAP:
+
+```powershell
+uv run stap-distance 968237379
+```
+
+Distance uses relic material-cost weights from `data/relic_costs.json`, plus 2 points per missing gear level and 5 points per missing star. Lower scores are closer; unavailable rosters are shown as `N/A`.
+
 ## Discord Bot
 
 The project includes an optional Discord bot that exposes all commands as slash commands.
@@ -221,6 +231,7 @@ The project includes an optional Discord bot that exposes all commands as slash 
 | `/rote-platoon` | Analyze guild for RotE platoon requirements |
 | `/rote-farm` | Personal farm recommendations based on guild needs |
 | `/rote-bonus-readiness` | Analyze guild readiness for RotE bonus zones |
+| `/stap-distance` | Rank guild members by distance to R10 STAP |
 
 Slash commands generally mirror CLI parameters (ally code, max-phase, etc.).
 `/rote-platoon` does not expose the `limited` output format; use the CLI `uv run rote-limited <ally_code>` for that report.

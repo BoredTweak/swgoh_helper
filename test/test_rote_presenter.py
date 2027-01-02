@@ -12,11 +12,11 @@ from swgoh_helper.models.rote import (
     UnitCoverage,
     UnitRequirement,
 )
-from swgoh_helper.rote_bottleneck_analyzer import BottleneckAnalyzer
-from swgoh_helper.rote_coverage import CoverageAnalyzer
-from swgoh_helper.rote_gap_analyzer import GapAnalyzer
-from swgoh_helper.rote_presenter import RotePresenter
-from swgoh_helper.rote_roundup_analyzer import (
+from swgoh_helper.analysis.rote.bottleneck_analyzer import BottleneckAnalyzer
+from swgoh_helper.analysis.rote.coverage import CoverageAnalyzer
+from swgoh_helper.analysis.rote.gap_analyzer import GapAnalyzer
+from swgoh_helper.presentation.rote_presenter import RotePresenter
+from swgoh_helper.analysis.rote.roundup_analyzer import (
     RoundupAggregateRequirement,
     RoundupBlockingUnit,
     RoundupLimitedUnit,

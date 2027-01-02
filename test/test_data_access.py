@@ -16,7 +16,7 @@ from swgoh_helper.data_access import (
     AbilitiesRepository,
     StatDefinitionsRepository,
 )
-from swgoh_helper.cache_manager import CacheManager
+from swgoh_helper.services.cache_manager import CacheManager
 
 
 class TestCacheManager:

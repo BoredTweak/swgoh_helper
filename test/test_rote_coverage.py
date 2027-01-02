@@ -2,7 +2,7 @@
 
 import pytest
 
-from swgoh_helper.rote_coverage import (
+from swgoh_helper.analysis.rote.coverage import (
     RoteConfig,
     CoverageMatrixBuilder,
     UnitCoverage,
@@ -206,6 +206,7 @@ def test_relic_tier_conversion():
     assert UnitData.api_to_ui_relic_tier(3) == 1  # R1
     assert UnitData.api_to_ui_relic_tier(7) == 5  # R5
     assert UnitData.api_to_ui_relic_tier(11) == 9  # R9
+    assert UnitData.api_to_ui_relic_tier(12) == 10  # R10
 
 
 def test_build_coverage_matrix(mock_units_response, mock_player_roster):

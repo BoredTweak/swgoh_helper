@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .constants import (
+from ..constants import (
     GEAR_WEIGHT,
     JOURNEY_GUIDE_REQUIREMENTS_FILENAME,
     RELIC_STAR_REQUIREMENTS,
@@ -13,7 +13,7 @@ from .constants import (
     STAR_WEIGHT,
     UNOWNED_UNIT_PENALTY,
 )
-from .models import (
+from ..models import (
     AllExprV2,
     AnyExprV2,
     AtLeastExprV2,
@@ -35,8 +35,8 @@ from .models import (
     UnitsResponse,
 )
 from .progress_scorer import ProgressScorer
-from .rote_proximity_analyzer import load_relic_costs
-from .services.unit_service import UnitService
+from .rote.proximity_analyzer import load_relic_costs
+from ..services.unit_service import UnitService
 
 
 def _normalize_name(name: str) -> str:

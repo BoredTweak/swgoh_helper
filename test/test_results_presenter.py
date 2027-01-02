@@ -1,7 +1,7 @@
 """Tests for kyrotech result presentation behavior."""
 
 from swgoh_helper.models import CharacterKyrotechResult
-from swgoh_helper.results_presenter import ResultsPresenter
+from swgoh_helper.presentation.results_presenter import ResultsPresenter
 
 
 def _owned_results(count: int):

@@ -24,7 +24,8 @@ rote-farm = "swgoh_helper.app:run_rote_farm"
 rote-operations = "swgoh_helper.app:run_rote_operations"
 journey-guide = "swgoh_helper.app:run_journey_guide"
 gl-path = "swgoh_helper.app:run_gl_path"
-rote_bonus_readiness = "swgoh_helper.rote_bonus_readiness:run_rote_bonus_readiness"
+stap-distance = "swgoh_helper.app:run_stap_distance"
+rote_bonus_readiness = "swgoh_helper.analysis.rote.bonus_readiness:run_rote_bonus_readiness"
 swgoh-discord = "swgoh_discord.bot:main"
 
 [build-system]

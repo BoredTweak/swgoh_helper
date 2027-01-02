@@ -15,7 +15,7 @@ from swgoh_helper.models.rote import (
     UnitCoverage,
     UnitRequirement,
 )
-from swgoh_helper.rote_farm_advisor import FarmAdvisor
+from swgoh_helper.analysis.rote.farm_advisor import FarmAdvisor
 
 
 @pytest.fixture
@@ -267,6 +267,17 @@ class TestFarmAdvisor:
 
         # Ugnaught should have higher need score
         assert ugnaught_need > traya_need
+
+    def test_priority_score_distinguishes_large_farm_distances(
+        self, sample_coverage_matrix, sample_requirements
+    ):
+        advisor = FarmAdvisor(sample_coverage_matrix, sample_requirements)
+
+        moderate_distance = advisor._calculate_priority_score(100, 0.5)
+        high_distance = advisor._calculate_priority_score(250, 0.5)
+        very_high_distance = advisor._calculate_priority_score(500, 0.5)
+
+        assert moderate_distance < high_distance < very_high_distance
 
     def test_unowned_units_excluded_by_default(
         self, sample_coverage_matrix, sample_requirements

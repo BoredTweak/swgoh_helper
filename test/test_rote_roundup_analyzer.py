@@ -10,7 +10,7 @@ from swgoh_helper.models.rote import (
     TerritoryPlatoonData,
     UnitCoverage,
 )
-from swgoh_helper.rote_roundup_analyzer import RoundupAnalyzer
+from swgoh_helper.analysis.rote.roundup_analyzer import RoundupAnalyzer
 
 
 def _make_single_unit_matrix(owner_count: int) -> CoverageMatrix:

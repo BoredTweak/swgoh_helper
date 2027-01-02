@@ -10,14 +10,14 @@ Provides personalized farming recommendations for a specific player based on:
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
-from .constants import (
+from ...constants import (
     LIMITED_AVAILABILITY_BASE_THRESHOLD,
     MANDALORE_THRESHOLD,
     MIN_RELIC_TIER,
     ZEFFO_THRESHOLD,
 )
-from .models import PlayerResponse, UnitData
-from .models.rote import (
+from ...models import PlayerResponse, UnitData
+from ...models.rote import (
     CoverageMatrix,
     GapSeverity,
     PersonalFarmRecommendation,
@@ -25,9 +25,9 @@ from .models.rote import (
     PlatoonGap,
     SimpleRoteRequirements,
 )
-from .rote_gap_analyzer import AggregatedGap, GapAnalyzer, UnitGapKey
-from .rote_limited_availability_service import LimitedAvailabilityService
-from .rote_proximity_analyzer import ProximityAnalyzer
+from .gap_analyzer import AggregatedGap, GapAnalyzer, UnitGapKey
+from .limited_availability_service import LimitedAvailabilityService
+from .proximity_analyzer import ProximityAnalyzer
 
 BonusUnlockContext = Dict[str, Tuple[bool, int, int]]
 RequiredTarget = Tuple[str, List[str], int]
@@ -49,6 +49,7 @@ class FarmAdvisor:
     # Weights for priority scoring
     NEED_WEIGHT = 0.6  # Weight for guild need
     DISTANCE_WEIGHT = 0.4  # Weight for player closeness
+    DISTANCE_NORMALIZATION_SCALE = 100.0
 
     # Need score multipliers by severity
     SEVERITY_MULTIPLIER = {
@@ -519,7 +520,9 @@ class FarmAdvisor:
     def _calculate_priority_score(
         self, distance_score: float, need_score: float
     ) -> float:
-        normalized_distance = min(distance_score, 100) / 100
+        normalized_distance = distance_score / (
+            distance_score + self.DISTANCE_NORMALIZATION_SCALE
+        )
         return self.DISTANCE_WEIGHT * normalized_distance + self.NEED_WEIGHT * (
             1 - need_score
         )

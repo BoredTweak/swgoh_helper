@@ -3,14 +3,14 @@
 from collections import defaultdict
 from typing import Dict, Optional
 
-from .constants import LIMITED_AVAILABILITY_BASE_THRESHOLD, PATH_TO_PLANET_PREFIX
-from .models import RotePath, UnitType
-from .models.rote import BonusZoneReadiness
-from .rote_limited_availability_service import LimitedAvailabilityService
-from .rote_coverage import CoverageAnalyzer, RoteConfig
-from .rote_gap_analyzer import GapAnalyzer
-from .rote_bottleneck_analyzer import BottleneckAnalyzer
-from .services.unit_service import UnitService
+from ..constants import LIMITED_AVAILABILITY_BASE_THRESHOLD, PATH_TO_PLANET_PREFIX
+from ..models import RotePath, UnitType
+from ..models.rote import BonusZoneReadiness
+from ..analysis.rote.limited_availability_service import LimitedAvailabilityService
+from ..analysis.rote.coverage import CoverageAnalyzer, RoteConfig
+from ..analysis.rote.gap_analyzer import GapAnalyzer
+from ..analysis.rote.bottleneck_analyzer import BottleneckAnalyzer
+from ..services.unit_service import UnitService
 from .template_renderer import render_template
 
 

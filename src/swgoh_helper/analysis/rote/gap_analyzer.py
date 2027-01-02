@@ -8,7 +8,7 @@ player coverage for specific unit requirements.
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
-from .models.rote import (
+from ...models.rote import (
     SimpleRoteRequirements,
     UnitRequirement,
     CoverageMatrix,

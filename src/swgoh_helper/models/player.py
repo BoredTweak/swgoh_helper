@@ -61,14 +61,14 @@ class UnitData(BaseModel):
 
     @staticmethod
     def api_to_ui_relic_tier(api_relic_tier: Optional[int]) -> Optional[int]:
-        """Convert SWGOH API relic_tier encoding to UI relic level (R1-R9)."""
+        """Convert SWGOH API relic_tier encoding to UI relic level (R1-R10)."""
         if api_relic_tier is None or api_relic_tier < 3:
             return None
         return api_relic_tier - 2
 
     @property
     def relic_tier_ui(self) -> Optional[int]:
-        """UI relic level (R1-R9), or None for non-reliced characters."""
+        """UI relic level (R1-R10), or None for non-reliced characters."""
         return self.api_to_ui_relic_tier(self.relic_tier)
 
     @property

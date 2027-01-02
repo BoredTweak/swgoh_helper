@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from swgoh_helper.journey_guide_advisor import JourneyGuideAdvisor
+from swgoh_helper.analysis.journey_guide_advisor import JourneyGuideAdvisor
 
 
 def _fake_player_unit(base_id: str, relic: int, gear: int, stars: int):

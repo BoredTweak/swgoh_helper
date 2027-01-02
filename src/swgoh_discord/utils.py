@@ -9,7 +9,7 @@ from typing import Any, Awaitable, Callable, Mapping
 import discord
 from discord import app_commands
 
-from swgoh_helper.progress import ProgressNotifier
+from swgoh_helper.services.progress import ProgressNotifier
 
 
 MAX_DISCORD_MESSAGE_LENGTH = 2000

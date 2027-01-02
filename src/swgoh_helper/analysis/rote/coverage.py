@@ -9,9 +9,9 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .constants import PATH_TO_PLANET_PREFIX
-from .models import PlayerResponse, Unit, UnitsResponse
-from .models.rote import (
+from ...constants import PATH_TO_PLANET_PREFIX
+from ...models import PlayerResponse, Unit, UnitsResponse
+from ...models.rote import (
     RotePath,
     SimpleRoteRequirements,
     UnitRequirement,
@@ -20,7 +20,7 @@ from .models.rote import (
     CoverageMatrix,
     RequirementCoverage,
 )
-from .services.unit_service import UnitService
+from ...services.unit_service import UnitService
 
 
 class RoteConfig:

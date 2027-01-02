@@ -4,8 +4,8 @@ Presentation layer for displaying kyrotech analysis results.
 
 from typing import List, Tuple, Dict
 
-from .constants import KYROTECH_SALVAGE_IDS
-from .models import CharacterKyrotechResult
+from ..constants import KYROTECH_SALVAGE_IDS
+from ..models import CharacterKyrotechResult
 
 
 class ResultsPresenter:

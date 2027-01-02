@@ -6,13 +6,13 @@ import requests
 from typing import Callable, Optional
 
 from .data_access import SwgohDataService
-from .progress import ProgressNotifier
-from .kyrotech_analyzer import (
+from .services.progress import ProgressNotifier
+from .analysis.kyrotech_analyzer import (
     KyrotechAnalyzer,
     RosterAnalyzer,
 )
-from .results_presenter import ResultsPresenter
-from .rote_coverage import (
+from .presentation.results_presenter import ResultsPresenter
+from .analysis.rote.coverage import (
     build_coverage_matrix,
     filter_requirements_by_tier,
     filter_requirements_by_planet_identifiers,
@@ -20,18 +20,19 @@ from .rote_coverage import (
     CoverageAnalyzer,
 )
 from .models import VALID_ROTE_OUTPUT_FORMATS
-from .rote_gap_analyzer import GapAnalyzer
-from .rote_bottleneck_analyzer import BottleneckAnalyzer
-from .rote_presenter import RotePresenter
-from .rote_bonus_readiness import BonusReadinessAnalyzer
-from .journey_guide_advisor import JourneyGuideAdvisor
+from .analysis.rote.gap_analyzer import GapAnalyzer
+from .analysis.rote.bottleneck_analyzer import BottleneckAnalyzer
+from .presentation.rote_presenter import RotePresenter
+from .analysis.rote.bonus_readiness import BonusReadinessAnalyzer
+from .analysis.journey_guide_advisor import JourneyGuideAdvisor
+from .analysis.stap_distance import GuildStapDistanceApp
 from .services.unit_service import UnitService
-from .rote_platoon_optimizer import (
+from .analysis.rote.platoon_optimizer import (
     RotePlatoonOptimizer,
     format_operations_report,
     load_platoon_roster_data,
 )
-from .rote_roundup_analyzer import RoundupAnalyzer
+from .analysis.rote.roundup_analyzer import RoundupAnalyzer
 from .exceptions import AppExecutionError
 
 dotenv.load_dotenv()
@@ -441,7 +442,7 @@ class RoteFarmAdvisorApp:
     def _build_farm_advisor(self, coverage_matrix, requirements):
         advisor_factory = getattr(self, "_farm_advisor_factory", None)
         if advisor_factory is None:
-            from .rote_farm_advisor import FarmAdvisor
+            from .analysis.rote.farm_advisor import FarmAdvisor
 
             advisor_factory = FarmAdvisor
         return advisor_factory(coverage_matrix, requirements)
@@ -699,6 +700,18 @@ def build_journey_guide_app(
     return JourneyGuidePathApp(api_key) if progress is None else JourneyGuidePathApp(api_key, progress)
 
 
+def build_stap_distance_app(
+    api_key: str,
+    progress: Optional[ProgressNotifier] = None,
+) -> GuildStapDistanceApp:
+    """Composition root for guild R10 STAP distance analysis."""
+    return (
+        GuildStapDistanceApp(api_key)
+        if progress is None
+        else GuildStapDistanceApp(api_key, progress)
+    )
+
+
 def print_usage():
     """Print usage information."""
     print(
@@ -712,7 +725,8 @@ Commands:
   rote_farm <ally_code> [--max-phase N] [--max-recommendations N] [--include-unowned]
   rote_operations <ally_code> [--max-phase N] [--refresh]
   journey_guide|journey-guide <ally_code> [--target TARGET] [--top N] [--owned-only]
-  gl_path|gl-path <ally_code> [--target TARGET] [--top N] [--owned-only]"""
+  gl_path|gl-path <ally_code> [--target TARGET] [--top N] [--owned-only]
+  stap-distance <ally_code>"""
     )
 
 
@@ -1119,6 +1133,28 @@ def run_gl_path():
     run_journey_guide(target_kind="galactic_legend")
 
 
+def run_stap_distance():
+    """Entry point for the guild STAP distance CLI command."""
+    if len(sys.argv) < 2:
+        print("Usage: stap-distance <ally_code>")
+        sys.exit(1)
+    if not SWGOH_API_KEY:
+        print("Error: SWGOH_API_KEY not found in environment variables")
+        sys.exit(1)
+
+    try:
+        ally_code, _ = _parse_ally_code_arg(sys.argv)
+        output = build_stap_distance_app(SWGOH_API_KEY).analyze_guild(ally_code)
+        print(output)
+    except ValueError as error:
+        print(f"Error: {error}")
+        sys.exit(1)
+    except AppExecutionError as error:
+        print(str(error))
+        traceback.print_exc()
+        sys.exit(1)
+
+
 def main():
     """Main entry point for the application."""
     if len(sys.argv) < 2:
@@ -1141,6 +1177,8 @@ def main():
         "journey-guide": run_journey_guide,
         "gl_path": run_gl_path,
         "gl-path": run_gl_path,
+        "stap_distance": run_stap_distance,
+        "stap-distance": run_stap_distance,
     }
 
     handler = handlers.get(command)

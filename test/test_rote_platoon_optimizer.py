@@ -8,7 +8,7 @@ from swgoh_helper.models import (
     TerritoryPlatoonData,
     UnitCoverage,
 )
-from swgoh_helper.rote_platoon_optimizer import (
+from swgoh_helper.analysis.rote.platoon_optimizer import (
     RotePlatoonOptimizer,
     format_operations_report,
 )

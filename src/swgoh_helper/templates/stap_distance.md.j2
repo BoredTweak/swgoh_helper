@@ -1,0 +1,4 @@
+{{ "%-30s %12s"|format("Player", "STAP") }}
+{{ "-" * 44 }}
+{% for row in rows %}{{ "%-30s %12s"|format(row.name, row.status) }}{% if not loop.last %}
+{% endif %}{% endfor %}
